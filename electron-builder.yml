@@ -1,0 +1,25 @@
+appId: com.dsadesk.next
+productName: DSA Desk
+# Different file and shortcut names from the first version, so both can stay installed.
+executableName: dsa-desk
+directories:
+  output: dist
+  buildResources: resources
+files:
+  - out/**
+  - resources/**
+  - package.json
+win:
+  icon: resources/icon.png
+  target: nsis
+nsis:
+  oneClick: false
+  perMachine: false
+  # Always its own folder, because uninstalling deletes the install folder.
+  allowToChangeInstallationDirectory: false
+  include: resources/installer.nsh
+  shortcutName: DSA Desk 2
+  artifactName: dsa-desk-setup-${version}.${ext}
+# Auto-update stays off until this names a GitHub repository:
+# publish: { provider: github, owner: ..., repo: ... }
+publish: null
