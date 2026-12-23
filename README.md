@@ -6,7 +6,7 @@ A Windows desktop study companion for coding interviews and competitive programm
 
 Download `dsa-desk-setup-<version>.exe` from the [latest release](https://github.com/Pikathebot/dsa-desk/releases/latest) and run it. The installer isn't code-signed, so Windows SmartScreen may warn you: choose **More info**, then **Run anyway**.
 
-To update, run the newer installer. Your data is kept. Automatic updates aren't set up yet.
+The app checks for updates daily. When one is ready, choose **Restart to update**, or it installs the next time you quit. Your data is kept. Versions before 2.0.3 can't update themselves, so run the newer installer once.
 
 Then open **Settings** and add your usernames. Closing the window leaves the app in the tray, where it keeps syncing every three hours and sending reminders.
 

@@ -20,6 +20,5 @@ nsis:
   include: resources/installer.nsh
   shortcutName: DSA Desk 2
   artifactName: dsa-desk-setup-${version}.${ext}
-# Auto-update stays off until this names a GitHub repository:
-# publish: { provider: github, owner: ..., repo: ... }
-publish: null
+# Where installed apps look for updates. Every release must include latest.yml, or they can't see it.
+publish: { provider: github, owner: Pikathebot, repo: dsa-desk }

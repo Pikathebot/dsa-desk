@@ -25,5 +25,5 @@ export async function startUpdates(onReady: () => void): Promise<void> {
 }
 
 export function installUpdate(): void {
-  if (status === 'ready') updater?.quitAndInstall()
+  if (status === 'ready') updater?.quitAndInstall(true, true) // silent, then reopen
 }

@@ -31,4 +31,4 @@ DSA Desk 2: an Electron study companion for LeetCode, Codeforces, AtCoder and Ge
 - Keys and cookies go through `Service.setSecret` (encrypted). Never put them in settings; settings are included in backups.
 - Problem keys are prefixed `lc:`, `cf:`, `ac:` or `gfg:`.
 - The app ID, data folder, file name and shortcut differ from the first version's on purpose, so both can be installed.
-- Auto-update stays off until `publish` in `electron-builder.yml` names a GitHub repository.
+- Installed apps update themselves from GitHub Releases. Each release needs the installer, its `.blockmap` and `latest.yml` from `dist/`, under the tag `v<version>`.
