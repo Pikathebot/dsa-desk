@@ -2,6 +2,8 @@
 
 A Windows desktop study companion for coding interviews and competitive programming. It brings your LeetCode, Codeforces, AtCoder, GeeksforGeeks and SkillRack progress into one place and tells you what to solve next.
 
+![The Dashboard, with the streak, daily goal, weekly review and a year of practice](docs/screenshots/dashboard.png)
+
 ## Install
 
 Download `dsa-desk-setup-<version>.exe` from the [latest release](https://github.com/Pikathebot/dsa-desk/releases/latest) and run it. The installer isn't code-signed, so Windows SmartScreen may warn you: choose **More info**, then **Run anyway**.
@@ -20,6 +22,12 @@ Then open **Settings** and add your usernames. Closing the window leaves the app
 - **Contests:** the next three weeks, with reminders.
 - **Mistake Log:** what went wrong, and how to avoid it next time.
 - **AI tutor (optional):** hints, explanations and code review, using your own Gemini key.
+
+| Today | Daily Log |
+| --- | --- |
+| ![Today's picks, with the next problem and why it matters](docs/screenshots/today.png) | ![Problems solved each day, with platform, difficulty and time](docs/screenshots/daily-log.png) |
+
+The screenshots use sample data.
 
 ## What syncs
 
