@@ -16,6 +16,7 @@ DSA Desk 2: an Electron study companion for LeetCode, Codeforces, AtCoder and Ge
 - `src/main/service.ts` holds the app's behaviour and doesn't import Electron, so tests run it directly on an in-memory `Store`.
 - `src/main/db.ts` uses Node's built-in `node:sqlite`. Schema changes are new entries in `MIGRATIONS`; never edit a released entry.
 - `events` is the source of truth for activity: one row per solve or revision. Totals, streaks and the daily goal are derived from it. `dated = 0` means the platform gave no date; such events count towards totals but never towards streaks or the goal.
+- SkillRack is the exception: its profile page gives only totals, so it isn't a `Platform` and has no events. `sync/skillrack.ts` adds each increase in the total to `skillrack_days` on the day of the sync, and `activeDays()` adds those to streaks, the goal and the heatmap. The profile link contains a key, so it is a secret.
 - `src/main/sync/`: each platform fetches everything first, then `save()` writes it in one transaction, after checking that the username hasn't changed meanwhile.
 - `src/main/http.ts` queues requests per host. All network calls go through it, because Codeforces and kenkoooo limit request rates.
 - `src/main/ipc.ts` defines every call the interface can make. `Api` is derived from the handlers, so adding a handler is enough. Wrap handlers that change data in `then()`, which tells screens to reload.

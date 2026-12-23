@@ -45,7 +45,7 @@ export function Stats() {
   return (
     <>
       <div className="tiles">
-        <div><strong>{data.platforms.reduce((a, p) => a + p.solved, 0)}</strong>solved in total</div>
+        <div><strong>{data.solvedTotal}</strong>solved in total</div>
         <div><strong>{data.streak}</strong>day streak (best {data.longestStreak})</div>
         <div><strong>{data.reviews}</strong>revisions{data.remembered != null && `, ${Math.round(data.remembered * 100)}% remembered`}</div>
         <div><strong>{Math.round(data.minutes / 60)}</strong>hours timed</div>
@@ -94,6 +94,14 @@ export function Stats() {
                     <td className="num">{p.maxRating ?? '–'}</td>
                   </tr>
                 ))}
+                {data.skillrack?.totals && (
+                  <tr>
+                    <td>SkillRack</td>
+                    <td className="num">{data.skillrack.totals.solved}</td>
+                    <td className="num">–</td>
+                    <td className="num">–</td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </Section>

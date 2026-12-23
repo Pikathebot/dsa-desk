@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getJson } from '../src/main/http'
 import { syncPlatform } from '../src/main/sync'
 import { parseUpcoming } from '../src/main/sync/atcoder'
-import { fastForward, names, newService, problem, stubFetch, theGuide } from './helpers'
+import { syncSkillrack } from '../src/main/sync/skillrack'
+import { dateKey } from '../src/shared/dates'
+import { fastForward, names, newService, problem, solve, stubFetch, theGuide } from './helpers'
 
 beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'Date'], now: new Date(2026, 11, 21, 10) }))
 afterEach(async () => {
@@ -165,6 +167,59 @@ describe('GeeksforGeeks', () => {
     await sync()
     expect(service.progress().doneToday).toBe(0)
     expect(service.store.solvedKeys().size).toBe(3)
+  })
+})
+
+describe('SkillRack', () => {
+  const link = 'https://www.skillrack.com/faces/resume.xhtml?id=12&key=abc'
+  const page = (solved: number) =>
+    [['RANK', 900], ['LEVEL', '0/10'], ['BRONZE', 7], ['PROGRAMS SOLVED', solved], ['CODE TRACK', 30]]
+      .map(([label, n]) => `<div class="statistic"><div class="value">\n <i class="ui code"></i>${n}\n </div>\n <div class="label">\n ${label}\n </div></div>`)
+      .join('')
+  const sync = (service: ReturnType<typeof newService>, body: string) => {
+    stubFetch(() => ({ body }))
+    return fastForward(syncSkillrack(service.syncContext))
+  }
+
+  it('starts from the current total, then counts new solves on the day they are seen', async () => {
+    const service = newService()
+    const { store } = service
+    service.setSecret('skillrack', `${link}#`)
+    expect(await sync(service, page(40))).toMatchObject({ ok: true, added: 0 })
+    expect(service.progress()).toMatchObject({ doneToday: 0, streak: 0 })
+    expect(await sync(service, page(43))).toMatchObject({ added: 3 })
+    // A page that briefly shows too few must not count the same solves again.
+    await sync(service, page(0))
+    expect(await sync(service, page(45))).toMatchObject({ added: 2 })
+    solve(store, 'lc:a')
+    expect(service.progress()).toMatchObject({ doneToday: 6, streak: 1 })
+    expect(store.skillrackDays()).toMatchObject([{ day: dateKey(), solved: 5 }])
+    expect(service.skillrack()!.totals).toEqual({ solved: 45, rank: 900, bronze: 7, codeTrack: 30, codeTest: null, codeTutor: null })
+  })
+
+  it('reports a page it can’t read and keeps the last totals', async () => {
+    const service = newService()
+    service.setSecret('skillrack', link)
+    await sync(service, page(40))
+    expect(await sync(service, '<html>Login</html>')).toMatchObject({ ok: false, message: expect.stringContaining('couldn’t read your profile') })
+    expect(service.skillrack()).toMatchObject({ error: expect.any(String), totals: { solved: 40 } })
+  })
+
+  it('keeps history for a new key, clears it for another profile, and refuses other links', async () => {
+    const service = newService()
+    service.setSecret('skillrack', link)
+    await sync(service, page(40))
+    await sync(service, page(41))
+    service.setSecret('skillrack', 'https://www.skillrack.com/profile/12/newkey')
+    expect(service.store.skillrackDays()).toHaveLength(1)
+    for (const bad of ['https://evil.example/faces/resume.xhtml?id=12&key=abc', 'https://www.skillrack.com/faces/resume.xhtml', 'hello']) {
+      expect(() => service.setSecret('skillrack', bad)).toThrow(/isn’t a SkillRack profile link/)
+    }
+    const running = sync(service, page(50))
+    service.setSecret('skillrack', link.replace('12', '13'))
+    expect(await running).toMatchObject({ ok: false, message: 'SkillRack link changed' })
+    expect(service.store.skillrackDays()).toHaveLength(0)
+    expect(service.skillrack()).toMatchObject({ lastOk: null, totals: null })
   })
 })
 

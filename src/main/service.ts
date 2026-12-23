@@ -23,13 +23,14 @@ import { atcoderProblemset, codeforcesProblemset, type SyncContext } from './syn
 import * as atcoder from './sync/atcoder'
 import * as codeforces from './sync/codeforces'
 import * as gfg from './sync/gfg'
+import { parseLink } from './sync/skillrack'
 import * as leetcode from './sync/leetcode'
 
 export interface Crypt {
   encrypt(text: string): string
   decrypt(stored: string): string
 }
-export type SecretName = 'gemini' | 'leetcode'
+export type SecretName = 'gemini' | 'leetcode' | 'skillrack'
 
 const CONTEST_FETCHERS = {
   leetcode: leetcode.fetchContests,
@@ -80,7 +81,8 @@ export class Service {
     return {
       store: this.store,
       sheet: new Set([...this.bySlug.keys()].map((s) => `lc:${s}`)),
-      leetcodeSession: () => this.secret('leetcode')
+      leetcodeSession: () => this.secret('leetcode'),
+      skillrackLink: () => this.secret('skillrack')
     }
   }
 
@@ -96,8 +98,17 @@ export class Service {
     }
   }
   setSecret(name: SecretName, value: string): void {
-    const v = value.trim()
-    this.store.setSecret(name, v ? this.crypt.encrypt(v) : null)
+    let v = value.trim()
+    if (name !== 'skillrack') return this.store.setSecret(name, v ? this.crypt.encrypt(v) : null)
+    const next = v ? parseLink(v) : null
+    v = next?.url ?? ''
+    const before = this.secret('skillrack')
+    const encrypted = v ? this.crypt.encrypt(v) : null
+    this.store.transaction(() => {
+      this.store.setSecret(name, encrypted)
+      // Same profile with a new key: keep its history.
+      if (!next || (before && parseLink(before).id !== next.id)) this.store.resetSkillrack()
+    })
   }
 
   // Settings
@@ -493,6 +504,13 @@ export class Service {
     this.store.cacheSet('contests', { contests: lists.flat(), errors })
   }
 
+  /** Null until a profile is linked. */
+  skillrack() {
+    if (!this.store.getSecret('skillrack')) return null
+    const { lastOk, error } = this.store.getSyncState('skillrack')
+    return { lastOk, error, totals: this.store.skillrackTotals() }
+  }
+
   // Stats
   platforms() {
     const names = this.store.getSettings().usernames
@@ -500,7 +518,7 @@ export class Service {
     return PLATFORMS.map((platform) => {
       const s = this.store.getSyncState(platform)
       const local = solved.filter((k) => k.startsWith(PREFIX[platform])).length
-      return { ...s, username: names[platform], solved: Math.max(local, s.remoteTotal ?? 0) }
+      return { ...s, platform, username: names[platform], solved: Math.max(local, s.remoteTotal ?? 0) }
     })
   }
   stats() {
@@ -519,10 +537,14 @@ export class Service {
         })
         .filter((x) => x.total > 0)
     const targets = this.store.getSettings().targetCompanies
+    const platforms = this.platforms()
+    const skillrack = this.skillrack()
     return {
       ...this.progress(),
       heatmap,
-      platforms: this.platforms(),
+      platforms,
+      skillrack,
+      solvedTotal: platforms.reduce((a, p) => a + p.solved, skillrack?.totals?.solved ?? 0),
       topics: coverage(this.guide.topics.map((t) => t.name), (p) => p.topic),
       difficulty: coverage(['Easy', 'Medium', 'Hard'], (p) => p.difficulty),
       companies: targets.map((name) => {

@@ -12,9 +12,10 @@ export interface SyncContext {
   /** Keys on the problem sheet; dated solves of these join the revision queue. */
   sheet: Set<string>
   leetcodeSession(): string | null
+  skillrackLink(): string | null
 }
 export interface SyncResult {
-  platform: Platform
+  platform: SyncState['platform']
   ok: boolean
   added: number
   message: string

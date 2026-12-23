@@ -170,6 +170,7 @@ main > .rows { background: var(--card); border: 1px solid var(--line); border-ra
 .heatmap { display: grid; grid-template-columns: repeat(53, 1fr); gap: 3px; }
 .heatmap span { font-size: 10px; color: var(--muted); }
 .heatmap i { aspect-ratio: 1; }
+.heatmap i:not([data-level='0']) { cursor: pointer; }
 .heatmap i, .heat-key i { border-radius: 3px; background: var(--heat-0); }
 [data-level='1'] { background: var(--heat-1) !important; } [data-level='2'] { background: var(--heat-2) !important; }
 [data-level='3'] { background: var(--heat-3) !important; } [data-level='4'] { background: var(--heat-4) !important; }

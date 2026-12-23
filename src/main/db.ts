@@ -2,6 +2,8 @@ import { DatabaseSync } from 'node:sqlite'
 import {
   PREFIX,
   type Activity,
+  type EventKind,
+  type EventSource,
   type Mistake,
   type MistakeInput,
   type Mock,
@@ -9,6 +11,7 @@ import {
   type Platform,
   type Problem,
   type Settings,
+  type SkillrackTotals,
   type SyncState
 } from '../shared/types'
 import { DAY_MS } from '../shared/dates'
@@ -50,6 +53,10 @@ create table sync_state (
 );
 create table rating_history (platform text not null, t integer not null, rating integer not null, primary key (platform, t));
 create table cache (key text primary key, value text not null, fetched_at integer not null);
+`,
+  `
+create table skillrack_days (day text primary key, solved integer not null, at integer not null);
+create table skillrack_totals (id integer primary key check (id = 1), totals text not null);
 `
 ]
 
@@ -193,10 +200,16 @@ export class Store {
       'select problem_key key, at, kind, source, dated, grade, minutes from events order by at'
     ).map((e) => ({ ...e, dated: !!e.dated }))
   }
-  /** Distinct problems per local day, from events whose day is known. */
+  /** Distinct problems per local day, from events whose day is known, plus SkillRack's solves. */
   activeDays(): { day: string; count: number }[] {
-    return this.all(`select date(at / 1000, 'unixepoch', 'localtime') day, count(distinct problem_key) count
-      from events where dated = 1 group by day`)
+    return this.all(`select day, sum(n) count from (
+      select date(at / 1000, 'unixepoch', 'localtime') day, count(distinct problem_key) n from events where dated = 1 group by 1
+      union all select day, solved from skillrack_days) group by day`)
+  }
+  /** What was solved and revised on each local day, newest first. A solve both marked by hand and synced that day is one entry. */
+  log(): (Problem & { day: string; at: number; kind: EventKind; source: EventSource; minutes: number | null })[] {
+    return this.all(`select ${PROBLEM}, date(e.at / 1000, 'unixepoch', 'localtime') day, min(e.at) at, e.kind, e.source, sum(e.minutes) minutes
+      from events e join problems p on p.key = e.problem_key where e.dated = 1 group by day, p.key, e.kind order by min(e.at) desc`)
   }
   activeKeysSince(t: number): Set<string> {
     return new Set(this.all<{ key: string }>('select distinct problem_key key from events where dated = 1 and at >= ?', t).map((r) => r.key))
@@ -292,7 +305,7 @@ export class Store {
   }
 
   // Sync
-  getSyncState(platform: Platform): SyncState {
+  getSyncState(platform: SyncState['platform']): SyncState {
     return (
       this.one<SyncState>(
         `select platform, last_ok lastOk, cursor, rating, max_rating maxRating, remote_total remoteTotal, error, warning
@@ -300,7 +313,7 @@ export class Store {
       ) ?? { platform, lastOk: null, cursor: null, rating: null, maxRating: null, remoteTotal: null, error: null, warning: null }
     )
   }
-  setSyncState(platform: Platform, patch: Partial<SyncState>): void {
+  setSyncState(platform: SyncState['platform'], patch: Partial<SyncState>): void {
     const s = { ...this.getSyncState(platform), ...patch }
     this.run(
       'insert or replace into sync_state (platform, last_ok, cursor, rating, max_rating, remote_total, error, warning) values (?, ?, ?, ?, ?, ?, ?, ?)',
@@ -320,6 +333,36 @@ export class Store {
       this.run('delete from sync_state where platform = ?', platform)
       this.run('delete from rating_history where platform = ?', platform)
       this.run('delete from cache where key = ?', `upsolve:${platform}`)
+    })
+  }
+
+  // SkillRack
+  skillrackTotals(): SkillrackTotals | null {
+    const r = this.one<{ totals: string }>('select totals from skillrack_totals')
+    return r ? JSON.parse(r.totals) : null
+  }
+  skillrackDays(): { day: string; solved: number; at: number }[] {
+    return this.all('select day, solved, at from skillrack_days')
+  }
+  /** Counts what was solved since the last sync towards `day`. The first sync only sets the starting point. */
+  saveSkillrack(totals: SkillrackTotals, day: string, at: number): number {
+    return this.transaction(() => {
+      const before = this.getSyncState('skillrack').remoteTotal
+      const added = before == null ? 0 : Math.max(0, totals.solved - before)
+      if (added) {
+        this.run('insert into skillrack_days (day, solved, at) values (?, ?, ?) on conflict (day) do update set solved = solved + excluded.solved, at = excluded.at', day, added, at)
+      }
+      this.run('insert or replace into skillrack_totals (id, totals) values (1, ?)', JSON.stringify(totals))
+      // Keeps the highest total, so a page that briefly shows too few doesn't count old solves again.
+      this.setSyncState('skillrack', { lastOk: at, error: null, remoteTotal: Math.max(before ?? 0, totals.solved) })
+      return added
+    })
+  }
+  resetSkillrack(): void {
+    this.transaction(() => {
+      this.run('delete from skillrack_days')
+      this.run('delete from skillrack_totals')
+      this.run("delete from sync_state where platform = 'skillrack'")
     })
   }
   setRatingHistory(platform: Platform, points: { t: number; rating: number }[]): void {

@@ -4,7 +4,9 @@ import { api } from './api'
 
 export interface Shell {
   open(key: string): void
-  go(page: string): void
+  /** `day` (YYYY-MM-DD) is the day the log opens at. */
+  go(page: string, day?: string): void
+  logDay: string | null
   /** Full-screen timer for one problem. */
   focus(key: string): void
   toast(message: string, isError?: boolean): void

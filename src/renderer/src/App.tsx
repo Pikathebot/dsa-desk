@@ -8,6 +8,7 @@ import { api, useData } from './api'
 import { Companies } from './pages/Companies'
 import { Contests } from './pages/Contests'
 import { Dashboard } from './pages/Dashboard'
+import { Log } from './pages/Log'
 import { Mistakes } from './pages/Mistakes'
 import { Practice } from './pages/Practice'
 import { Problems } from './pages/Problems'
@@ -28,7 +29,9 @@ const PAGES = {
   contests: ['Contests', Contests, 'The next three weeks.'],
   mistakes: ['Mistake Log', Mistakes, 'Every mistake, only once.'],
   stats: ['Stats', Stats, 'Slow and steady adds up.'],
-  settings: ['Settings', SettingsPage, 'Make it yours.']
+  settings: ['Settings', SettingsPage, 'Make it yours.'],
+  // Last, so the number keys of the pages above stay the same.
+  log: ['Daily Log', Log, 'What you solved and revised, day by day.']
 } as const
 type Page = keyof typeof PAGES
 const IDS = Object.keys(PAGES) as Page[]
@@ -55,14 +58,16 @@ function TimerCard() {
 
 export function App() {
   const [page, setPage] = useState<Page>(() => (IDS.includes(location.hash.slice(1) as Page) ? (location.hash.slice(1) as Page) : 'dashboard'))
+  const [logDay, setLogDay] = useState<string | null>(null)
   const [openKey, setOpenKey] = useState<string | null>(null)
   const [focusKey, setFocusKey] = useState<string | null>(null)
   const [message, setMessage] = useState<{ text: string; bad: boolean } | null>(null)
   const { data: info, reload } = useData(() => api.info())
 
-  const go = useCallback((p: string) => {
+  const go = useCallback((p: string, day?: string) => {
     if (!IDS.includes(p as Page)) return
     setPage(p as Page)
+    setLogDay(day ?? null)
     setOpenKey(null)
     setFocusKey(null)
   }, [])
@@ -87,10 +92,11 @@ export function App() {
         void act(api.startTimer(key))
       },
       go,
+      logDay,
       toast,
       act
     }
-  }, [go])
+  }, [go, logDay])
 
   useEffect(() => window.desk.on('navigate', go), [go])
   useEffect(() => window.desk.on('update', () => void reload()), [reload])

@@ -1,6 +1,6 @@
 import { useState, type InputHTMLAttributes } from 'react'
 import { PLATFORMS, PLATFORM_LABEL, type Settings, type Track } from '../../../shared/types'
-import { api, useData, type Result } from '../api'
+import { api, useData } from '../api'
 import { Loading, Section, useShell } from '../ui'
 
 /** Saves when you leave the field or press Enter, not on every key. */
@@ -46,8 +46,7 @@ function SecretField({ label, saved, save, help }: { label: string; saved: boole
   )
 }
 
-function Status({ p }: { p: Result<'platforms'>[number] }) {
-  if (!p.username.trim()) return null
+function Status({ p }: { p: { solved: number; lastOk: number | null; error: string | null; warning?: string | null } }) {
   if (p.error) return <p className="notice bad">Sync failed: {p.error}</p>
   return (
     <p className={p.warning ? 'notice' : 'muted'}>
@@ -61,13 +60,14 @@ export function SettingsPage() {
   const { act, toast } = useShell()
   const { data: s, error, reload } = useData(() => api.getSettings())
   const { data: platforms } = useData(() => api.platforms())
+  const { data: skillrack } = useData(() => api.skillrack())
   const { data: info } = useData(() => api.info())
   const [syncing, setSyncing] = useState(false)
   const [confirmRestore, setConfirmRestore] = useState(false)
   if (!s || !platforms || !info) return <Loading error={error} />
 
   const set = (patch: Partial<Settings>) => void act(api.setSettings(patch).then(reload))
-  const secret = (name: 'gemini' | 'leetcode') => (v: string) => void act(api.setSecret(name, v), v ? 'Saved, encrypted on this computer' : 'Removed')
+  const secret = (name: 'gemini' | 'leetcode' | 'skillrack') => (v: string) => void act(api.setSecret(name, v), v ? 'Saved, encrypted on this computer' : 'Removed')
   const toggle = (key: 'reminders' | 'contestReminders' | 'launchAtStartup', label: string) => (
     <label className="check">
       <input type="checkbox" checked={s[key]} onChange={(e) => set({ [key]: e.target.checked })} /> {label}
@@ -106,7 +106,7 @@ export function SettingsPage() {
         {platforms.map((p) => (
           <div key={p.platform}>
             <Field label={`${PLATFORM_LABEL[p.platform]} username`} value={p.username} save={(v) => set({ usernames: { ...s.usernames, [p.platform]: v.trim() } })} />
-            <Status p={p} />
+            {p.username.trim() && <Status p={p} />}
           </div>
         ))}
         <p className="muted">Changing a username clears what was synced from the old one. Problems you marked yourself stay.</p>
@@ -116,6 +116,15 @@ export function SettingsPage() {
           save={secret('leetcode')}
           help="Optional. It lets the app see solves older than your latest 20. On leetcode.com, press F12, open Application, then Cookies, and copy the value of LEETCODE_SESSION. Treat it like a password; it is stored encrypted."
         />
+        <div>
+          <SecretField
+            label="SkillRack profile link"
+            saved={!!skillrack}
+            save={secret('skillrack')}
+            help="On skillrack.com, open your Profile and copy the whole address. SkillRack only shares totals, so new solves are counted on the day the app sees them, starting from today. Stored encrypted. Removing the link clears its history here."
+          />
+          {skillrack && <Status p={{ ...skillrack, solved: skillrack.totals?.solved ?? 0 }} />}
+        </div>
       </Section>
 
       <Section title="Daily plan">

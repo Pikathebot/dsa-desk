@@ -152,6 +152,22 @@ describe('storage', () => {
   })
 })
 
+it('logs each day’s solves and revisions, newest first', () => {
+  const store = newStore()
+  const at = new Date(2026, 0, 5, 9).getTime()
+  const hour = 3_600_000
+  solve(store, 'lc:a', at)
+  store.addEvent({ key: 'lc:a', at: at + hour, kind: 'solve', source: 'manual', dated: true, grade: 3, minutes: 20 })
+  store.addEvent({ key: 'lc:a', at: at + 2 * hour, kind: 'review', source: 'manual', dated: true, grade: 3, minutes: null })
+  solve(store, 'cf:b', at + DAY_MS)
+  solve(store, 'lc:undated', at, false)
+  expect(store.log().map((e) => [e.day, e.key, e.kind, e.source, e.at, e.minutes])).toEqual([
+    ['2026-01-06', 'cf:b', 'solve', 'sync', at + DAY_MS, null],
+    ['2026-01-05', 'lc:a', 'review', 'manual', at + 2 * hour, null],
+    ['2026-01-05', 'lc:a', 'solve', 'sync', at, 20]
+  ])
+})
+
 describe('practice', () => {
   it('times a problem across pauses and clears the timer once it is recorded', () => {
     const service = newService()

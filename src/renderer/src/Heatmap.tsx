@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { parseDateKey } from '../../shared/dates'
-import { plural, shortDate } from './ui'
+import { plural, shortDate, useShell } from './ui'
 
 interface Day {
   day: string
@@ -10,6 +10,7 @@ const level = (n: number) => (n === 0 ? 0 : n === 1 ? 1 : n <= 3 ? 2 : n <= 5 ? 
 
 /** A year of days in weekly columns, starting on Monday. */
 export function Heatmap({ days }: { days: Day[] }) {
+  const { go } = useShell()
   const [hover, setHover] = useState<Day | null>(null)
   const pad = (parseDateKey(days[0].day).getDay() + 6) % 7
   const total = days.reduce((a, d) => a + d.count, 0)
@@ -24,7 +25,7 @@ export function Heatmap({ days }: { days: Day[] }) {
           ) : null
         )}
         {days.map((d, i) => (
-          <i key={d.day} data-level={level(d.count)} style={{ gridColumn: Math.floor((i + pad) / 7) + 1, gridRow: ((i + pad) % 7) + 2 }} onMouseEnter={() => setHover(d)} />
+          <i key={d.day} data-level={level(d.count)} style={{ gridColumn: Math.floor((i + pad) / 7) + 1, gridRow: ((i + pad) % 7) + 2 }} onMouseEnter={() => setHover(d)} onClick={d.count ? () => go('log', d.day) : undefined} />
         ))}
       </div>
       <div className="heat-foot">

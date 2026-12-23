@@ -28,7 +28,7 @@ export function Dashboard() {
   const { data: info } = useData(() => api.info())
   if (!data || !settings || !info) return <Loading error={error} />
   const [hello, vibe] = greeting(settings.name)
-  const { plan } = data
+  const { plan, skillrack } = data
   const week = plan.weeks[0]
   const thought = info.guideTopics[Math.floor(Date.now() / DAY_MS) % info.guideTopics.length]
   // Topics already started come first; an untouched one isn't a weakness yet.
@@ -64,7 +64,7 @@ export function Dashboard() {
           <div>
             <p className="label"><Target size={14} /> Daily goal</p>
             <p className="serif">{data.doneToday >= data.goal ? 'Done for today 🌿' : `${plural(data.goal - data.doneToday, 'problem')} to go`}</p>
-            <p className="muted">{data.platforms.reduce((a, p) => a + p.solved, 0)} solved all-time</p>
+            <p className="muted">{data.solvedTotal} solved all-time</p>
           </div>
         </section>
         <section>
@@ -110,6 +110,25 @@ export function Dashboard() {
                 )}
               </div>
             ))}
+            <div className="inset">
+              <p>
+                <strong>SkillRack</strong>
+                <small className={skillrack?.error ? 'bad-text' : 'muted'} title={skillrack?.error ?? undefined}>{!skillrack ? 'not linked' : skillrack.error ? 'sync issue' : ago(skillrack.lastOk)}</small>
+              </p>
+              {skillrack ? (
+                skillrack.totals && (
+                  <>
+                    <div>
+                      <span className="figure">{skillrack.totals.solved}<small>solved</small></span>
+                      {skillrack.totals.bronze != null && <span className="figure">{skillrack.totals.bronze}<small>bronze</small></span>}
+                    </div>
+                    <small className="muted">Rank {skillrack.totals.rank ?? '–'} · Track {skillrack.totals.codeTrack ?? '–'} · Test {skillrack.totals.codeTest ?? '–'} · Tutor {skillrack.totals.codeTutor ?? '–'}</small>
+                  </>
+                )
+              ) : (
+                <button className="link" onClick={() => go('settings')}>Add profile link</button>
+              )}
+            </div>
           </div>
         </Section>
       </div>

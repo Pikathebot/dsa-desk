@@ -1,12 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { BookOpenText, Building2, ChartColumn, CloudRain, Coffee, Flag, LayoutDashboard, Moon, NotebookPen, PanelLeftClose, PanelLeftOpen, RefreshCw, Repeat, Settings, Sun, Swords, Volume2 } from 'lucide-react'
+import { BookOpenText, Building2, CalendarCheck, ChartColumn, CloudRain, Coffee, Flag, LayoutDashboard, Moon, NotebookPen, PanelLeftClose, PanelLeftOpen, RefreshCw, Repeat, Settings, Sun, Swords, Volume2 } from 'lucide-react'
 import { playAmbient, type Sound } from './ambient'
 import { api } from './api'
 import { plural, useShell } from './ui'
 
 const ICONS: Record<string, ReactNode> = {
   dashboard: <LayoutDashboard />, today: <Coffee />, problems: <BookOpenText />, revision: <Repeat />, practice: <Swords />,
-  companies: <Building2 />, contests: <Flag />, mistakes: <NotebookPen />, stats: <ChartColumn />, settings: <Settings />
+  companies: <Building2 />, contests: <Flag />, mistakes: <NotebookPen />, stats: <ChartColumn />, settings: <Settings />,
+  log: <CalendarCheck />
 }
 
 function useDark(): boolean {
@@ -61,7 +62,7 @@ export function Sidebar({ pages, page, children }: { pages: [string, string][]; 
       </div>
       <nav aria-label="Pages">
         {pages.map(([id, label], i) => (
-          <button key={id} title={`${label} (${(i + 1) % 10})`} aria-current={page === id ? 'page' : undefined} onClick={() => go(id)}>
+          <button key={id} title={i < 10 ? `${label} (${(i + 1) % 10})` : label} aria-current={page === id ? 'page' : undefined} onClick={() => go(id)}>
             {ICONS[id]}
             <span>{label}</span>
           </button>

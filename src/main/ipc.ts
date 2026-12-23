@@ -7,6 +7,7 @@ import { exportBackup, restoreBackup } from './backup'
 import { importLegacy } from './legacy'
 import type { SecretName, Service } from './service'
 import { syncPlatform, type SyncResult } from './sync'
+import { syncSkillrack } from './sync/skillrack'
 import { installUpdate, updateStatus } from './updates'
 
 export const backupDir = () => join(app.getPath('userData'), 'backups')
@@ -17,14 +18,14 @@ export function broadcast(channel: 'data-changed' | 'navigate' | 'update', ...ar
 }
 const changed = () => broadcast('data-changed')
 
-export async function syncAll(service: Service, only?: Platform): Promise<SyncResult[]> {
+export async function syncAll(service: Service, only?: Platform | 'skillrack'): Promise<SyncResult[]> {
   service.retryRated()
   const names = service.store.getSettings().usernames
-  const targets = only ? [only] : PLATFORMS.filter((p) => names[p].trim())
+  const targets = only ? [only] : [...PLATFORMS.filter((p) => names[p].trim()), ...(service.secret('skillrack') ? (['skillrack'] as const) : [])]
   // Show each platform's result as it arrives instead of waiting for the slowest.
   return Promise.all(
     targets.map(async (p) => {
-      const r = await syncPlatform(service.syncContext, p)
+      const r = await (p === 'skillrack' ? syncSkillrack(service.syncContext) : syncPlatform(service.syncContext, p))
       changed()
       return r
     })
@@ -56,6 +57,7 @@ function createHandlers(service: Service, onSettings: (s: Settings) => void) {
       service.setSecret(name, value)
       changed()
       if (name === 'leetcode' && value.trim() && store.getSettings().usernames.leetcode.trim()) void syncAll(service, 'leetcode')
+      if (name === 'skillrack' && value.trim()) void syncAll(service, 'skillrack')
     },
 
     progress: () => service.progress(),
@@ -64,6 +66,7 @@ function createHandlers(service: Service, onSettings: (s: Settings) => void) {
     replacePick: then((id: number, skip: boolean) => store.setDailyStatus(id, skip ? 'skipped' : 'swapped')),
     bonusPick: then(() => service.bonusPick()),
 
+    log: () => ({ entries: store.log(), skillrack: store.skillrackDays() }),
     problems: () => service.problems(),
     problem: (key: string) => service.problem(key),
     record: then((key: string, kind: 'solve' | 'review', grade: Grade, minutes: number | null) => service.record(key, kind, grade, minutes)),
@@ -90,6 +93,7 @@ function createHandlers(service: Service, onSettings: (s: Settings) => void) {
     contests: (force?: boolean) => service.contests(force),
     stats: () => service.stats(),
     platforms: () => service.platforms(),
+    skillrack: () => service.skillrack(),
     sync: (platform?: Platform) => syncAll(service, platform),
 
     chat: (key: string) => service.chat(key),

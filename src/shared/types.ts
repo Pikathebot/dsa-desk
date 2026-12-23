@@ -90,8 +90,18 @@ export interface Activity {
   minutes: number | null
 }
 
+/** SkillRack isn't a Platform: it only gives totals, so it has no problems, picks or contests. */
+export interface SkillrackTotals {
+  solved: number
+  rank: number | null
+  bronze: number | null
+  codeTrack: number | null
+  codeTest: number | null
+  codeTutor: number | null
+}
+
 export interface SyncState {
-  platform: Platform
+  platform: Platform | 'skillrack'
   lastOk: number | null
   cursor: number | null
   rating: number | null
