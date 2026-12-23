@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { trackProblems } from '../src/main/engine/guide'
-import { rankRated, slotKind, studyPlan, topicWeakness } from '../src/main/engine/plan'
+import { practiceLevel, rankRated, slotKind, studyPlan, topicWeakness } from '../src/main/engine/plan'
 import { addDays, dateKey, streaks } from '../src/shared/dates'
 import { newService, newStore, problem, solve, stubFetch, theGuide } from './helpers'
 
@@ -185,11 +185,58 @@ describe('study plan', () => {
 describe('rated picks', () => {
   it('stays near the rating, skips excluded problems and changes with the seed', () => {
     const pool = rated.map((p) => ({ key: p.key, rating: p.rating! }))
-    const a = rankRated(pool, 900, new Set(['cf:1000A']), 'a', [50, 250])
+    const a = rankRated(pool, 900, new Set(['cf:1000A']), 'a')
     expect(a.map((c) => c.key)).not.toContain('cf:1000A')
-    expect(a.map((c) => c.key)).not.toEqual(rankRated(pool, 900, new Set(), 'b', [50, 250]).map((c) => c.key))
-    expect(rankRated(pool, 3500, new Set(), 'a', [50, 250]).length).toBeGreaterThan(0)
-    expect(rankRated([], 900, new Set(), 'a', [50, 250])).toEqual([])
+    expect(a.map((c) => c.key)).not.toEqual(rankRated(pool, 900, new Set(), 'b').map((c) => c.key))
+    expect(rankRated(pool, 3500, new Set(), 'a').length).toBeGreaterThan(0)
+    expect(rankRated([], 900, new Set(), 'a')).toEqual([])
+  })
+  it('raises the level for hard solves, lowers it for easy failures, and ignores easy solves', () => {
+    const run = (rating: number, won: boolean, n: number, start = 900) => practiceLevel(Array(n).fill({ rating, won }), start)
+    expect(run(1500, true, 10)).toBe(1500)
+    expect(run(800, true, 50)).toBe(900)
+    expect(run(1000, false, 5, 1500)).toBeLessThan(1000)
+    expect(run(3000, false, 5)).toBeGreaterThanOrEqual(899)
+    const steady = Array(40).fill({ rating: 1200, won: true })
+    expect(practiceLevel([...steady, { rating: 3000, won: true }], 900)).toBeLessThanOrEqual(1240)
+  })
+  it('picks around the level from solves and failures, never below the official rating', () => {
+    const pick = (official: number | null, rating: number, kind: 'solved' | 'undated' | 'failed' | 'failed then solved') => {
+      const store = newStore()
+      store.cacheSet('cf-problemset', Array.from({ length: 300 }, (_, i) => problem(`cf:${1000 + i}A`, { rating: 100 + i * 10 })))
+      store.setSettings({ focus: 'competitive', dailyGoal: 1 })
+      store.setSyncState('codeforces', { rating: official })
+      const failed: Record<string, number> = {}
+      for (let i = 0; i < 10; i++) {
+        const p = problem(`cf:${i + 1}B`, { rating })
+        const at = Date.now() - (i + 1) * 86_400_000
+        store.upsertProblem(p)
+        if (kind.startsWith('failed')) failed[p.key] = at
+        if (kind !== 'failed') store.addEvent({ key: p.key, at, kind: 'solve', source: 'sync', dated: kind !== 'undated', grade: null, minutes: null })
+      }
+      store.cacheSet('failed:codeforces', failed)
+      return newService(store).today().picks[0].problem.rating!
+    }
+    const expectNear = (rating: number, level: number) => {
+      expect(rating).toBeGreaterThanOrEqual(level - 100)
+      expect(rating).toBeLessThanOrEqual(level + 200)
+    }
+    expectNear(pick(null, 1500, 'solved'), 1500)
+    expectNear(pick(1200, 1500, 'solved'), 1500)
+    expectNear(pick(1800, 1000, 'solved'), 1800)
+    expectNear(pick(null, 1500, 'undated'), 900)
+    expectNear(pick(null, 1500, 'failed then solved'), 1500)
+    expect(pick(null, 800, 'failed')).toBeLessThan(800)
+    expectNear(pick(1800, 800, 'failed'), 1800)
+  })
+  it('favours weak topics without crowding out the others', () => {
+    const pool = Array.from({ length: 40 }, (_, i) => ({ key: `cf:${1000 + i}A`, rating: 1000, topic: i % 2 ? 'Graphs' : 'Greedy' }))
+    const graphs = (weakness?: Map<string, number>) =>
+      Array.from({ length: 200 }, (_, i) => rankRated(pool, 1000, new Set(), `day${i}`, weakness)[0]).filter((c) => Number(c.key.slice(3, -1)) % 2).length
+    const weak = graphs(new Map([['Graphs', 0.5]]))
+    expect(weak).toBeGreaterThan(graphs() + 20)
+    expect(weak).toBeLessThan(190)
+    expect(rankRated(pool, 1000, new Set(), 'a', new Map([['Graphs', 0.5]])).find((c) => c.key === 'cf:1001A')?.reasons).toContain('Shore up Graphs')
   })
   it('follows the focus setting', () => {
     expect([0, 1, 2].map((i) => slotKind('both', i))).toEqual(['interview', 'rated', 'interview'])

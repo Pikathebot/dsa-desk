@@ -18,7 +18,7 @@ import {
 import { PRESET_LABEL, buildSystem, callGemini, presetPrompt, type Preset } from './ai'
 import type { Store } from './db'
 import { askedAt, detailsOf, trackProblems } from './engine/guide'
-import { rankInterview, rankRated, slotKind, studyPlan, topicWeakness, type Candidate } from './engine/plan'
+import { practiceLevel, rankInterview, rankRated, slotKind, studyPlan, topicWeakness, type Candidate } from './engine/plan'
 import { schedule } from './engine/revision'
 import { atcoderProblemset, codeforcesProblemset, type SyncContext } from './sync'
 import * as atcoder from './sync/atcoder'
@@ -48,8 +48,8 @@ const IST_OFFSET_MIN = 330
 
 type RatedPlatform = 'codeforces' | 'atcoder'
 const RATED = {
-  codeforces: { cache: 'cf-problemset', load: codeforcesProblemset, fallback: 900, band: [50, 250] as [number, number] },
-  atcoder: { cache: 'ac-problemset', load: atcoderProblemset, fallback: 400, band: [0, 200] as [number, number] }
+  codeforces: { cache: 'cf-problemset', load: codeforcesProblemset, fallback: 900 },
+  atcoder: { cache: 'ac-problemset', load: atcoderProblemset, fallback: 400 }
 }
 
 export class Service {
@@ -168,6 +168,7 @@ export class Service {
     }
     for (const e of this.store.events()) if (e.dated) add(e.key, e.at, e.grade === 1)
     for (const m of this.store.listMistakes()) add(m.problemKey, m.createdAt, true)
+    for (const platform of ['codeforces', 'atcoder'] as const) for (const f of this.unsolvedFailures(platform)) add(f.key, f.at, true)
     return topicWeakness([...attempts.values()])
   }
 
@@ -188,6 +189,33 @@ export class Service {
       company: (p) => this.company(detailsOf(this.guide, p), targets),
       recent
     }).filter((c) => !exclude.has(c.key))
+  }
+
+  /** Problems with wrong submissions that were never solved. Wrong tries before a solve are normal and don't count. */
+  private unsolvedFailures(platform: RatedPlatform): { key: string; at: number }[] {
+    const solved = this.store.solvedKeys()
+    return Object.entries(this.store.cacheGet<Record<string, number>>(`failed:${platform}`) ?? {})
+      .filter(([key]) => !solved.has(key))
+      .map(([key, at]) => ({ key, at }))
+  }
+
+  /** The level from practice, but never below the official rating. */
+  private level(platform: RatedPlatform): number {
+    const results = new Map<string, { rating: number; won: boolean; at: number }>()
+    const ratings = new Map(this.store.solvedProblems().filter((p) => p.platform === platform).map((p) => [p.key, p.rating]))
+    for (const e of this.store.events()) {
+      const rating = ratings.get(e.key)
+      if (e.kind !== 'solve' || !e.dated || rating == null) continue
+      const seen = results.get(e.key)
+      if (!seen) results.set(e.key, { rating, won: e.grade !== 1, at: e.at })
+      else if (e.grade != null) seen.won = e.grade !== 1
+    }
+    for (const { key, at } of this.unsolvedFailures(platform)) {
+      const rating = this.store.getProblem(key)?.rating
+      if (rating != null) results.set(key, { rating, won: false, at })
+    }
+    const practised = practiceLevel([...results.values()].sort((a, b) => a.at - b.at), RATED[platform].fallback)
+    return Math.max(this.store.getSyncState(platform).rating ?? -Infinity, practised)
   }
 
   private ratedPlatforms(): RatedPlatform[] {
@@ -221,10 +249,9 @@ export class Service {
   private ratedCandidates(platform: RatedPlatform, exclude: Set<string>, seed: string): Candidate[] | null {
     const set = this.ratedSet(platform)
     if (!set) return null
-    const { fallback, band } = RATED[platform]
     const pool = set.filter((p): p is Problem & { rating: number } => p.rating != null && (platform !== 'atcoder' || p.key.startsWith('ac:abc')))
     const solved = this.store.solvedKeys()
-    const picked = rankRated(pool, this.store.getSyncState(platform).rating ?? fallback, new Set([...solved, ...exclude]), seed, band)
+    const picked = rankRated(pool, this.level(platform), new Set([...solved, ...exclude]), seed, this.weakness())
     const byKey = new Map(set.map((p) => [p.key, p]))
     for (const c of picked.slice(0, 1)) this.store.upsertProblem(byKey.get(c.key)!)
     return picked
@@ -471,7 +498,10 @@ export class Service {
   upsolve(): Problem[] {
     const solved = this.store.solvedKeys()
     return (['codeforces', 'atcoder'] as const)
-      .flatMap((p) => this.store.cacheGet<Problem[]>(`upsolve:${p}`) ?? [])
+      .flatMap((platform) => {
+        const max = this.level(platform) + 400
+        return (this.store.cacheGet<Problem[]>(`upsolve:${platform}`) ?? []).filter((p) => (p.rating ?? Infinity) <= max)
+      })
       .filter((p) => !solved.has(p.key))
       .sort((a, b) => (a.rating ?? 0) - (b.rating ?? 0))
   }

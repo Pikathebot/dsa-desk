@@ -13,6 +13,7 @@ export interface CfProblem {
 interface Submission {
   creationTimeSeconds: number
   verdict?: string
+  author?: { participantType?: string }
   problem: CfProblem
 }
 
@@ -57,18 +58,29 @@ export async function fetchRatingHistory(handle: string) {
   return list.map((x) => ({ contestId: x.contestId, t: x.ratingUpdateTimeSeconds * 1000, rating: x.newRating }))
 }
 
-/** Accepted submissions since `sinceSec`, or all of them when null. Submissions arrive newest first. */
-export async function fetchAccepted(handle: string, sinceSec: number | null): Promise<{ problem: Problem; at: number }[]> {
-  const out: { problem: Problem; at: number }[] = []
+const FAILED = new Set(['WRONG_ANSWER', 'TIME_LIMIT_EXCEEDED', 'MEMORY_LIMIT_EXCEEDED', 'RUNTIME_ERROR', 'IDLENESS_LIMIT_EXCEEDED', 'CHALLENGED'])
+const IN_CONTEST = new Set(['CONTESTANT', 'OUT_OF_COMPETITION', 'VIRTUAL'])
+
+/**
+ * Submissions since `sinceSec`, or all of them when null. They arrive newest first.
+ * `contests` holds the contests taken part in, by last submission; the rating history leaves out unrated ones.
+ */
+export async function fetchSubmissions(handle: string, sinceSec: number | null) {
+  const accepted: { problem: Problem; at: number }[] = []
+  const failed: { problem: Problem; at: number }[] = []
+  const contests: Record<string, number> = {}
   const count = sinceSec == null ? 10_000 : 200
   for (let from = 1; ; from += count) {
     const subs = await call<Submission[]>('user.status', { handle, from, count })
     for (const s of subs) {
-      if (s.verdict === 'OK' && (sinceSec == null || s.creationTimeSeconds >= sinceSec)) {
-        out.push({ problem: toProblem(s.problem), at: s.creationTimeSeconds * 1000 })
-      }
+      if (sinceSec != null && s.creationTimeSeconds < sinceSec) continue
+      const at = s.creationTimeSeconds * 1000
+      const id = s.problem.contestId
+      if (id && id < 100_000 && IN_CONTEST.has(s.author?.participantType ?? '')) contests[id] = Math.max(contests[id] ?? 0, at)
+      if (s.verdict === 'OK') accepted.push({ problem: toProblem(s.problem), at })
+      else if (FAILED.has(s.verdict ?? '')) failed.push({ problem: toProblem(s.problem), at })
     }
-    if (subs.length < count || (sinceSec != null && subs.at(-1)!.creationTimeSeconds < sinceSec)) return out
+    if (subs.length < count || (sinceSec != null && subs.at(-1)!.creationTimeSeconds < sinceSec)) return { accepted, failed, contests }
   }
 }
 

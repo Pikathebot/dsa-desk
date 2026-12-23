@@ -3,6 +3,7 @@ import { decodeEntities, getJson, htmlToText, request } from '../http'
 import { difficultyForRating } from './topics'
 
 const KENKOOOO = 'https://kenkoooo.com/atcoder'
+const FAILED = new Set(['WA', 'TLE', 'MLE', 'RE', 'OLE', 'QLE'])
 interface Submission {
   epoch_second: number
   problem_id: string
@@ -37,17 +38,19 @@ export async function fetchProblemset(): Promise<Problem[]> {
 }
 
 /** Always the whole history: kenkoooo can publish submissions more than a week late, so no look-back is safe. */
-export async function fetchAccepted(user: string, byKey: Map<string, Problem>) {
+export async function fetchSubmissions(user: string, byKey: Map<string, Problem>) {
   const accepted: { problem: Problem; at: number }[] = []
+  const failed: { problem: Problem; at: number }[] = []
   let from = 0
   let lastSec = 0
   for (;;) {
     const subs = await getJson<Submission[]>(`${KENKOOOO}/atcoder-api/v3/user/submissions?user=${encodeURIComponent(user)}&from_second=${from}`, { timeoutMs: 60_000 })
     for (const s of subs) {
       lastSec = Math.max(lastSec, s.epoch_second)
-      if (s.result !== 'AC') continue
+      const list = s.result === 'AC' ? accepted : FAILED.has(s.result) ? failed : null
+      if (!list) continue
       const key = `ac:${s.problem_id}`
-      accepted.push({
+      list.push({
         problem: byKey.get(key) ?? {
           key, platform: 'atcoder', title: s.problem_id, url: taskUrl(s.contest_id, s.problem_id),
           difficulty: null, rating: null, topic: null, guideNo: null
@@ -55,7 +58,7 @@ export async function fetchAccepted(user: string, byKey: Map<string, Problem>) {
         at: s.epoch_second * 1000
       })
     }
-    if (subs.length < 500) return accepted
+    if (subs.length < 500) return { accepted, failed }
     from = lastSec + 1
   }
 }

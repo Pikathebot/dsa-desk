@@ -110,20 +110,41 @@ function hash(s: string): number {
   return h >>> 0
 }
 
-/** Unsolved problems slightly above the user's rating, in an order that changes with the seed. */
+/**
+ * Elo-style level from practice: each problem is a match against its rating, oldest first.
+ * Early results move the level most. A solve never lifts it above that problem's rating, so easy wins can't inflate it.
+ */
+export function practiceLevel(results: { rating: number; won: boolean }[], start: number): number {
+  let level = start
+  results.forEach(({ rating, won }, i) => {
+    const expected = 1 / (1 + 10 ** ((rating - level) / 400))
+    const k = Math.max(40, 200 / (1 + i / 10))
+    if (!won) level -= k * expected
+    else if (rating > level) level = Math.min(rating, level + k * (1 - expected))
+  })
+  return Math.round(level)
+}
+
+/** Unsolved problems around the user's level, in an order that changes with the seed. Weak topics tend to come first. */
 export function rankRated(
-  problems: { key: string; rating: number }[],
-  rating: number,
+  problems: { key: string; rating: number; topic?: string | null }[],
+  level: number,
   exclude: Set<string>,
   seed: string,
-  band: [number, number]
+  weakness: Map<string, number> = new Map()
 ): Candidate[] {
   for (const widen of [0, 150, 400, 1000, 5000]) {
-    const hits = problems.filter((p) => !exclude.has(p.key) && p.rating >= rating + band[0] - widen && p.rating <= rating + band[1] + widen)
+    const hits = problems.filter((p) => !exclude.has(p.key) && p.rating >= level - 100 - widen && p.rating <= level + 200 + widen)
     if (hits.length >= 5 || (widen === 5000 && hits.length)) {
       return hits
-        .map((p) => ({ key: p.key, reasons: [`Rated ${p.rating}`], h: hash(seed + p.key) }))
-        .sort((a, b) => a.h - b.h)
+        .map((p) => {
+          const weak = (p.topic && weakness.get(p.topic)) || 0
+          const reasons = [`Rated ${p.rating}`]
+          if (weak >= 0.25) reasons.push(`Shore up ${p.topic}`)
+          // Weighted shuffle: a weak topic is up to five times as likely, but other topics still come up.
+          return { key: p.key, reasons, order: ((hash(seed + p.key) + 0.5) / 2 ** 32) ** (1 / (1 + weak * 4)) }
+        })
+        .sort((a, b) => b.order - a.order)
         .slice(0, 20)
     }
   }

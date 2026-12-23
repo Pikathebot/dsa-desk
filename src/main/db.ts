@@ -332,7 +332,7 @@ export class Store {
       this.run('delete from cards where problem_key like ? and problem_key not in (select problem_key from events)', like)
       this.run('delete from sync_state where platform = ?', platform)
       this.run('delete from rating_history where platform = ?', platform)
-      this.run('delete from cache where key = ?', `upsolve:${platform}`)
+      for (const k of ['upsolve', 'failed', 'contests']) this.run('delete from cache where key = ?', `${k}:${platform}`)
     })
   }
 

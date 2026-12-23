@@ -102,6 +102,35 @@ describe('Codeforces', () => {
     expect(store.events().filter((e) => e.key === 'cf:1A')).toHaveLength(2)
   })
 
+  it('reads old failures once after an update, and finds unrated contests to finish', async () => {
+    const service = newService()
+    const { store } = service
+    store.setSettings(names({ codeforces: 'me' }))
+    store.setSyncState('codeforces', { cursor: now() })
+    const old = now() - 30 * 86_400
+    const inContest = { author: { participantType: 'OUT_OF_COMPETITION' } }
+    const reply = (subs: object[]) => (url: string) => (/user\.(info|rating)/.test(url) ? { body: { status: 'OK', result: url.includes('info') ? [{}] : [] } } : cfReply(subs)(url))
+    const sync = () => fastForward(syncPlatform(service.syncContext, 'codeforces'))
+    stubFetch(reply([
+      { ...submission('A', old, 'WRONG_ANSWER'), ...inContest },
+      submission('G', old, 'COMPILATION_ERROR'),
+      submission('H', old)
+    ]))
+    // H is an old solve the user may have removed, so reading the history again must not bring it back.
+    expect(await sync()).toMatchObject({ ok: true, added: 0 })
+    expect(store.cacheGet('failed:codeforces')).toEqual({ 'cf:1A': old * 1000 })
+    expect(service.progress().streak).toBe(0)
+    expect(service.upsolve().map((p) => p.key)).toEqual(['cf:1A'])
+
+    const calls = stubFetch(reply([]))
+    await sync()
+    expect(calls.find((c) => c.url.includes('user.status'))!.url).toContain('count=200')
+    expect(service.upsolve().map((p) => p.key)).toEqual(['cf:1A'])
+    service.setSettings(names({ codeforces: 'new' }))
+    expect(store.cacheGet('failed:codeforces')).toBeNull()
+    expect(store.cacheGet('contests:codeforces')).toBeNull()
+  })
+
   it('chooses rated picks again once the real rating is known', async () => {
     const service = newService()
     service.store.setSettings(names({ codeforces: 'me' }))
@@ -237,6 +266,7 @@ describe('AtCoder', () => {
     }))
     const r = await fastForward(syncPlatform(service.syncContext, 'atcoder'))
     expect(r.added).toBe(251)
+    expect(Object.keys(service.store.cacheGet('failed:atcoder')!)).toHaveLength(250)
     expect(service.store.getProblem('ac:abc1_a')).toMatchObject({ title: 'One', difficulty: 'Easy' })
 
     // kenkoooo can publish an old submission long after newer ones.

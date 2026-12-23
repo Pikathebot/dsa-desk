@@ -84,7 +84,7 @@ export function Practice() {
         )}
       </Section>
       <Section title="Finish your contests">
-        <p className="muted">Unsolved problems from your last ten Codeforces and AtCoder contests, within reach of your rating.</p>
+        <p className="muted">Unsolved problems from your last ten Codeforces and AtCoder contests, within reach of your level.</p>
         {upsolve?.length ? (
           <ul className="rows">
             {upsolve.map((p) => (

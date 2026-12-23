@@ -30,7 +30,11 @@ interface Fetched {
   undated: Problem[]
   state: Partial<SyncState>
   history: { t: number; rating: number }[]
+  /** Problems of recent contests; which are within reach is decided when they are shown. */
   upsolve?: Problem[]
+  failed?: { problem: Problem; at: number }[]
+  /** Codeforces contests taken part in, with the time of the last submission. */
+  contests?: Record<string, number>
 }
 
 const maxRating = (h: { rating: number }[]) => (h.length ? Math.max(...h.map((x) => x.rating)) : null)
@@ -87,13 +91,18 @@ const FETCH: Record<Platform, (ctx: SyncContext, user: string) => Promise<Fetche
     const cursor = store.getSyncState('codeforces').cursor
     const info = await codeforces.fetchUser(handle)
     const history = await codeforces.fetchRatingHistory(handle)
-    const dated = await codeforces.fetchAccepted(handle, cursor == null ? null : cursor - OVERLAP_SEC)
-    const recent = new Set(history.slice(-10).map((h) => h.contestId))
+    const since = cursor == null ? null : cursor - OVERLAP_SEC
+    // Wrong submissions weren't kept before, so read the whole history once.
+    const subs = await codeforces.fetchSubmissions(handle, store.cacheGet('failed:codeforces') ? since : null)
+    const dated = subs.accepted.filter((d) => since == null || d.at / 1000 >= since)
+    const contests: Record<string, number> = { ...store.cacheGet<Record<string, number>>('contests:codeforces'), ...subs.contests }
+    const joined = { ...contests, ...Object.fromEntries(history.map((h) => [h.contestId, h.t])) }
+    const recent = new Set(Object.entries(joined).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([id]) => Number(id)))
     const upsolve = recent.size
-      ? (await codeforcesProblemset(store)).filter((p) => recent.has(Number(/^cf:(\d+)/.exec(p.key)?.[1])) && (p.rating ?? Infinity) <= (info.rating ?? 0) + 400)
+      ? (await codeforcesProblemset(store)).filter((p) => recent.has(Number(/^cf:(\d+)/.exec(p.key)?.[1])))
       : []
     const newest = Math.max(cursor ?? 0, ...dated.map((d) => d.at / 1000))
-    return { dated, undated: [], history, upsolve, state: { ...info, cursor: newest || null, warning: null } }
+    return { dated, undated: [], history, upsolve, failed: subs.failed, contests, state: { ...info, cursor: newest || null, warning: null } }
   },
 
   async atcoder({ store }, user) {
@@ -101,14 +110,15 @@ const FETCH: Record<Platform, (ctx: SyncContext, user: string) => Promise<Fetche
     const history = await atcoder.fetchRatingHistory(user)
     const rated = history.filter((h) => h.rated)
     const rating = rated.at(-1)?.rating ?? null
-    const accepted = await atcoder.fetchAccepted(user, new Map(all.map((p) => [p.key, p])))
+    const { accepted, failed } = await atcoder.fetchSubmissions(user, new Map(all.map((p) => [p.key, p])))
     const recent = new Set(history.slice(-10).map((h) => h.contest))
-    const upsolve = all.filter((p) => recent.has(/contests\/([^/]+)/.exec(p.url)![1]) && (p.rating ?? Infinity) <= (rating ?? 0) + 400)
+    const upsolve = all.filter((p) => recent.has(/contests\/([^/]+)/.exec(p.url)![1]))
     return {
       dated: accepted,
       undated: [],
       history: rated,
       upsolve,
+      failed,
       state: { rating, maxRating: maxRating(rated), warning: null }
     }
   },
@@ -153,6 +163,15 @@ function save(ctx: SyncContext, platform: Platform, f: Fetched): number {
       for (const p of f.upsolve) store.upsertProblem(p)
       store.cacheSet(`upsolve:${platform}`, f.upsolve)
     }
+    if (f.failed) {
+      const last: Record<string, number> = { ...store.cacheGet<Record<string, number>>(`failed:${platform}`) }
+      for (const { problem, at } of f.failed) {
+        store.upsertProblem(problem)
+        last[problem.key] = Math.max(last[problem.key] ?? 0, at)
+      }
+      store.cacheSet(`failed:${platform}`, last)
+    }
+    if (f.contests) store.cacheSet(`contests:${platform}`, f.contests)
     // Until now rated picks assumed an average beginner; choose again with the real rating.
     if (f.state.rating != null && store.getSyncState(platform).rating == null) store.clearOpenDaily(dateKey())
     store.setSyncState(platform, { ...f.state, lastOk: now, error: null })
