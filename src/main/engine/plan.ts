@@ -110,18 +110,20 @@ function hash(s: string): number {
   return h >>> 0
 }
 
+/** The most one problem can move the level. */
+const LEVEL_STEP = 20
+
 /**
  * Elo-style level from practice: each problem is a match against its rating, oldest first.
- * Early results move the level most. A solve never lifts it above that problem's rating, so easy wins can't inflate it.
+ * It moves slowly, because a synced solve may have needed an editorial. A solve never lifts it above that problem's rating, so easy wins can't inflate it.
  */
 export function practiceLevel(results: { rating: number; won: boolean }[], start: number): number {
   let level = start
-  results.forEach(({ rating, won }, i) => {
+  for (const { rating, won } of results) {
     const expected = 1 / (1 + 10 ** ((rating - level) / 400))
-    const k = Math.max(40, 200 / (1 + i / 10))
-    if (!won) level -= k * expected
-    else if (rating > level) level = Math.min(rating, level + k * (1 - expected))
-  })
+    if (!won) level -= LEVEL_STEP * expected
+    else if (rating > level) level = Math.min(rating, level + LEVEL_STEP * (1 - expected))
+  }
   return Math.round(level)
 }
 

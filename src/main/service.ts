@@ -199,7 +199,7 @@ export class Service {
       .map(([key, at]) => ({ key, at }))
   }
 
-  /** The level from practice, but never below the official rating. */
+  /** The level from practice, starting at the official rating if there is one and never below it. */
   private level(platform: RatedPlatform): number {
     const results = new Map<string, { rating: number; won: boolean; at: number }>()
     const ratings = new Map(this.store.solvedProblems().filter((p) => p.platform === platform).map((p) => [p.key, p.rating]))
@@ -214,8 +214,9 @@ export class Service {
       const rating = this.store.getProblem(key)?.rating
       if (rating != null) results.set(key, { rating, won: false, at })
     }
-    const practised = practiceLevel([...results.values()].sort((a, b) => a.at - b.at), RATED[platform].fallback)
-    return Math.max(this.store.getSyncState(platform).rating ?? -Infinity, practised)
+    const official = this.store.getSyncState(platform).rating
+    const practised = practiceLevel([...results.values()].sort((a, b) => a.at - b.at), official ?? RATED[platform].fallback)
+    return Math.max(official ?? -Infinity, practised)
   }
 
   private ratedPlatforms(): RatedPlatform[] {

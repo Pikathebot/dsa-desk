@@ -193,12 +193,13 @@ describe('rated picks', () => {
   })
   it('raises the level for hard solves, lowers it for easy failures, and ignores easy solves', () => {
     const run = (rating: number, won: boolean, n: number, start = 900) => practiceLevel(Array(n).fill({ rating, won }), start)
-    expect(run(1500, true, 10)).toBe(1500)
+    expect(run(1500, true, 10)).toBeGreaterThan(1000)
+    expect(run(1500, true, 10)).toBeLessThan(1200)
+    expect(run(1500, true, 500)).toBeLessThanOrEqual(1500)
     expect(run(800, true, 50)).toBe(900)
-    expect(run(1000, false, 5, 1500)).toBeLessThan(1000)
+    expect(run(1000, false, 5, 1500)).toBeLessThan(1420)
     expect(run(3000, false, 5)).toBeGreaterThanOrEqual(899)
-    const steady = Array(40).fill({ rating: 1200, won: true })
-    expect(practiceLevel([...steady, { rating: 3000, won: true }], 900)).toBeLessThanOrEqual(1240)
+    expect(run(3000, true, 1)).toBeLessThanOrEqual(920)
   })
   it('picks around the level from solves and failures, never below the official rating', () => {
     const pick = (official: number | null, rating: number, kind: 'solved' | 'undated' | 'failed' | 'failed then solved') => {
@@ -207,7 +208,7 @@ describe('rated picks', () => {
       store.setSettings({ focus: 'competitive', dailyGoal: 1 })
       store.setSyncState('codeforces', { rating: official })
       const failed: Record<string, number> = {}
-      for (let i = 0; i < 10; i++) {
+      for (let i = 0; i < 40; i++) {
         const p = problem(`cf:${i + 1}B`, { rating })
         const at = Date.now() - (i + 1) * 86_400_000
         store.upsertProblem(p)
@@ -221,12 +222,17 @@ describe('rated picks', () => {
       expect(rating).toBeGreaterThanOrEqual(level - 100)
       expect(rating).toBeLessThanOrEqual(level + 200)
     }
-    expectNear(pick(null, 1500, 'solved'), 1500)
-    expectNear(pick(1200, 1500, 'solved'), 1500)
+    const after = (rating: number, won: boolean, start: number) => practiceLevel(Array(40).fill({ rating, won }), start)
+    expect(after(1500, true, 900)).toBeGreaterThan(1200)
+    expectNear(pick(null, 1500, 'solved'), after(1500, true, 900))
+    expectNear(pick(1200, 1500, 'solved'), after(1500, true, 1200))
+    // A low official rating counts too; the beginner default must not replace it.
+    expectNear(pick(600, 500, 'solved'), 600)
     expectNear(pick(1800, 1000, 'solved'), 1800)
     expectNear(pick(null, 1500, 'undated'), 900)
-    expectNear(pick(null, 1500, 'failed then solved'), 1500)
-    expect(pick(null, 800, 'failed')).toBeLessThan(800)
+    expectNear(pick(null, 1500, 'failed then solved'), after(1500, true, 900))
+    expect(after(800, false, 900)).toBeLessThan(750)
+    expectNear(pick(null, 800, 'failed'), after(800, false, 900))
     expectNear(pick(1800, 800, 'failed'), 1800)
   })
   it('favours weak topics without crowding out the others', () => {
