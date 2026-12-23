@@ -36,9 +36,10 @@ export async function fetchProblemset(): Promise<Problem[]> {
   })
 }
 
-export async function fetchAccepted(user: string, fromSec: number, byKey: Map<string, Problem>) {
+/** Always the whole history: kenkoooo can publish submissions more than a week late, so no look-back is safe. */
+export async function fetchAccepted(user: string, byKey: Map<string, Problem>) {
   const accepted: { problem: Problem; at: number }[] = []
-  let from = fromSec
+  let from = 0
   let lastSec = 0
   for (;;) {
     const subs = await getJson<Submission[]>(`${KENKOOOO}/atcoder-api/v3/user/submissions?user=${encodeURIComponent(user)}&from_second=${from}`, { timeoutMs: 60_000 })
@@ -54,7 +55,7 @@ export async function fetchAccepted(user: string, fromSec: number, byKey: Map<st
         at: s.epoch_second * 1000
       })
     }
-    if (subs.length < 500) return { accepted, lastSec }
+    if (subs.length < 500) return accepted
     from = lastSec + 1
   }
 }

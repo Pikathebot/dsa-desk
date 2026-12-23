@@ -21,7 +21,7 @@ export interface SyncResult {
   message: string
 }
 
-/** Judges can publish a submission late, so every incremental sync looks back a little. */
+/** Codeforces can publish a submission late, so every incremental sync looks back a little. */
 const OVERLAP_SEC = (3 * DAY_MS) / 1000
 
 /** What a platform sync learned. Nothing is written until the whole fetch has succeeded. */
@@ -97,12 +97,11 @@ const FETCH: Record<Platform, (ctx: SyncContext, user: string) => Promise<Fetche
   },
 
   async atcoder({ store }, user) {
-    const cursor = store.getSyncState('atcoder').cursor
     const all = await atcoderProblemset(store)
     const history = await atcoder.fetchRatingHistory(user)
     const rated = history.filter((h) => h.rated)
     const rating = rated.at(-1)?.rating ?? null
-    const { accepted, lastSec } = await atcoder.fetchAccepted(user, Math.max(0, (cursor ?? 0) - OVERLAP_SEC), new Map(all.map((p) => [p.key, p])))
+    const accepted = await atcoder.fetchAccepted(user, new Map(all.map((p) => [p.key, p])))
     const recent = new Set(history.slice(-10).map((h) => h.contest))
     const upsolve = all.filter((p) => recent.has(/contests\/([^/]+)/.exec(p.url)![1]) && (p.rating ?? Infinity) <= (rating ?? 0) + 400)
     return {
@@ -110,7 +109,7 @@ const FETCH: Record<Platform, (ctx: SyncContext, user: string) => Promise<Fetche
       undated: [],
       history: rated,
       upsolve,
-      state: { rating, maxRating: maxRating(rated), cursor: Math.max(cursor ?? 0, lastSec) || null, warning: null }
+      state: { rating, maxRating: maxRating(rated), warning: null }
     }
   },
 

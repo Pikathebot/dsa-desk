@@ -238,7 +238,11 @@ describe('AtCoder', () => {
     const r = await fastForward(syncPlatform(service.syncContext, 'atcoder'))
     expect(r.added).toBe(251)
     expect(service.store.getProblem('ac:abc1_a')).toMatchObject({ title: 'One', difficulty: 'Easy' })
-    expect(service.store.getSyncState('atcoder').cursor).toBe(5000)
+
+    // kenkoooo can publish an old submission long after newer ones.
+    page[0].result = 'AC'
+    expect(await fastForward(syncPlatform(service.syncContext, 'atcoder'))).toMatchObject({ added: 1 })
+    expect(service.store.log().some((e) => e.key === 'ac:abc0_a')).toBe(true)
 
     const row = '<tr><td><time class="fixtime">2026-12-26 21:00:00+0900</time></td><td><a href="/contests/abc500">Beginner &amp; Co</a></td><td class="text-center">01:40</td></tr>'
     expect(parseUpcoming(`<div id="contest-table-upcoming"><table><tr><th></th></tr>${row}</table></div>`)).toEqual([
