@@ -1,9 +1,9 @@
-import { ArrowRight, CalendarDays, Flame, HeartHandshake, Link2, Mountain, Target } from 'lucide-react'
+import { ArrowRight, CalendarCheck, CalendarDays, Flame, HeartHandshake, Link2, Mountain, Target } from 'lucide-react'
 import { DAY_MS } from '../../../shared/dates'
 import { PLATFORM_LABEL } from '../../../shared/types'
 import { Heatmap } from '../Heatmap'
 import { StreakPlant } from '../StreakPlant'
-import { api, useData } from '../api'
+import { api, useData, type Result } from '../api'
 import { Bar, Loading, Ring, Section, plural, shortDate, useShell } from '../ui'
 
 function greeting(name: string): [string, string] {
@@ -19,6 +19,32 @@ function ago(t: number | null): string {
   if (!t) return 'not synced yet'
   const min = Math.round((Date.now() - t) / 60_000)
   return min < 1 ? 'just now' : min < 60 ? `${min} min ago` : min < 1440 ? `${Math.round(min / 60)} h ago` : shortDate(t)
+}
+
+function Week({ week }: { week: Result<'stats'>['week'] }) {
+  const { now, before, weak, repeated, mistakes, focus } = week
+  const figures = [['Solved', now.solved, before.solved], ['Revised', now.revised, before.revised], ['Active days', now.activeDays, before.activeDays]] as const
+  return (
+    <Section title="Your week" icon={<CalendarCheck size={18} />} aside={<span className="muted">Last 7 days</span>}>
+      <div className="week">
+        {figures.map(([label, n, was]) => (
+          <div key={label} className="inset">
+            <p className="label">{label}</p>
+            <p className="figure">{n}</p>
+            <small className="muted">{n === was ? 'same as' : `${Math.abs(n - was)} ${n > was ? 'more' : 'fewer'} than`} the week before</small>
+          </div>
+        ))}
+      </div>
+      {weak.length > 0 && <p><span className="muted">Went badly lately:</span> {weak.join(', ')}</p>}
+      {mistakes > 0 && (
+        <p>
+          <span className="muted">Mistakes logged:</span> {mistakes}
+          {repeated.length > 0 && `. More than once: ${repeated.map((r) => `${r.name} (${r.count})`).join(', ')}`}
+        </p>
+      )}
+      {focus && <p><span className="muted">Focus for the next week:</span> <strong>{focus}</strong></p>}
+    </Section>
+  )
 }
 
 export function Dashboard() {
@@ -79,6 +105,8 @@ export function Dashboard() {
           </div>
         </section>
       </div>
+
+      <Week week={data.week} />
 
       <Section title="A year of practice" icon={<Mountain size={18} />}>
         <Heatmap days={data.heatmap} />

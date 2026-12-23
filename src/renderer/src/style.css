@@ -83,6 +83,7 @@ section > * + * { margin-top: 12px; }
 .settings { display: grid; gap: 20px; }
 .columns, .two-three { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
 .two-three { grid-template-columns: 2fr 3fr; }
+.week { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 .columns > div { display: grid; gap: 20px; }
 
 /* Controls */

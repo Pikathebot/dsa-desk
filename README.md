@@ -14,7 +14,7 @@ Then open **Settings** and add your usernames. Closing the window leaves the app
 
 - **Today:** daily picks based on your goal, problem sheet, weak topics, target companies and contest rating.
 - **Revision:** solved sheet problems come back on a spaced-repetition schedule.
-- **Dashboard, Stats and Daily Log:** streaks, a heatmap, topic coverage, and what you solved and revised each day.
+- **Dashboard, Stats and Daily Log:** a weekly review, streaks, a heatmap, topic coverage, and what you solved and revised each day.
 - **Practice:** mock interviews, and unsolved problems from your recent contests.
 - **Company Prep:** how ready you are for each company, and what to solve next.
 - **Contests:** the next three weeks, with reminders.

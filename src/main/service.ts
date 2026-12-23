@@ -2,6 +2,7 @@ import { DAY_MS, addDays, dateKey, dateKeyAtOffset, parseDateKey, streaks } from
 import {
   PLATFORMS,
   PREFIX,
+  type Activity,
   type ChatMessage,
   type Contest,
   type DailyPick,
@@ -521,6 +522,40 @@ export class Service {
       return { ...s, platform, username: names[platform], solved: Math.max(local, s.remoteTotal ?? 0) }
     })
   }
+  /** The last seven days including today, next to the seven before them. */
+  week() {
+    const today = dateKey()
+    const events = this.store.events().filter((e) => e.dated)
+    const active = this.store.activeDays()
+    const skillrack = this.store.skillrackDays()
+    const period = (from: string, to: string) => {
+      const within = (day: string) => day >= from && day <= to
+      const problems = (kind: Activity['kind']) => new Set(events.filter((e) => e.kind === kind && within(dateKey(e.at))).map((e) => e.key)).size
+      return {
+        solved: problems('solve') + skillrack.filter((d) => within(d.day)).reduce((a, d) => a + d.solved, 0),
+        revised: problems('review'),
+        activeDays: active.filter((d) => within(d.day)).length
+      }
+    }
+    const from = addDays(today, -6)
+    const mistakes = this.store.listMistakes().filter((m) => dateKey(m.createdAt) >= from)
+    const patterns = new Map<string, { name: string; count: number }>()
+    for (const m of mistakes) {
+      const name = m.pattern.trim()
+      if (name) patterns.set(name.toLowerCase(), { name, count: (patterns.get(name.toLowerCase())?.count ?? 0) + 1 })
+    }
+    const repeated = [...patterns.values()].filter((p) => p.count > 1).sort((a, b) => b.count - a.count)
+    const weak = [...this.weakness()].filter(([, w]) => w > 0).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([topic]) => topic)
+    return {
+      now: period(from, today),
+      before: period(addDays(today, -13), addDays(today, -7)),
+      weak,
+      mistakes: mistakes.length,
+      repeated,
+      /** What went badly comes first, then what the study plan has next. */
+      focus: weak[0] ?? repeated[0]?.name ?? this.plan().weeks[0]?.problems[0]?.topic ?? null
+    }
+  }
   stats() {
     const today = dateKey()
     const solved = this.store.solvedKeys()
@@ -542,6 +577,7 @@ export class Service {
     return {
       ...this.progress(),
       heatmap,
+      week: this.week(),
       platforms,
       skillrack,
       solvedTotal: platforms.reduce((a, p) => a + p.solved, skillrack?.totals?.solved ?? 0),

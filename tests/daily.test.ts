@@ -214,3 +214,36 @@ it('uses each platform’s own day for its daily problem', async () => {
   vi.setSystemTime(Date.parse('2026-12-22T00:01:00Z'))
   expect(await title()).toBe('Q2')
 })
+
+it('reviews the last seven days against the seven before', () => {
+  const { store, service } = setup()
+  const ago = (days: number) => new Date(2026, 11, 21 - days, 9).getTime()
+  const event = (key: string, days: number, kind: 'solve' | 'review', grade: 1 | 3) =>
+    store.addEvent({ key, at: ago(days), kind, source: 'manual', dated: true, grade, minutes: null })
+  expect(service.week()).toMatchObject({ now: { solved: 0, revised: 0, activeDays: 0 }, weak: [], repeated: [], focus: expect.any(String) })
+
+  store.upsertProblem(problem('lc:x', { topic: 'Graphs' }))
+  event('lc:x', 0, 'solve', 1)
+  event('lc:x', 1, 'solve', 1)
+  event('lc:x', 2, 'review', 3)
+  solve(store, 'cf:1A', ago(6))
+  solve(store, 'cf:2A', ago(7))
+  solve(store, 'cf:3A', ago(13))
+  solve(store, 'cf:4A', ago(14))
+  solve(store, 'cf:5A', ago(1), false)
+  const mistake = (pattern: string, days: number) =>
+    store.saveMistake(null, { problemKey: null, title: 't', mistake: 'm', why: '', insight: '', pattern, avoid: '' }, ago(days))
+  mistake('Off by one', 0)
+  mistake('off by one ', 1)
+  mistake('Overflow', 2)
+  mistake('Overflow', 8)
+  mistake('', 3)
+
+  const week = service.week()
+  expect(week).toMatchObject({
+    now: { solved: 2, revised: 1, activeDays: 4 },
+    before: { solved: 2, revised: 0, activeDays: 2 },
+    weak: ['Graphs'], mistakes: 4, focus: 'Graphs'
+  })
+  expect(week.repeated).toMatchObject([{ count: 2 }])
+})
