@@ -1,7 +1,7 @@
 {
   "name": "dsa-desk-next",
   "productName": "DSA Desk",
-  "version": "2.0.3",
+  "version": "2.0.4",
   "description": "A desktop study companion for interviews and competitive programming.",
   "author": "DSA Desk",
   "private": true,
