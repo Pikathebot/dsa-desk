@@ -50,15 +50,18 @@ export async function fetchSubmissions(user: string, byKey: Map<string, Problem>
       const list = s.result === 'AC' ? accepted : FAILED.has(s.result) ? failed : null
       if (!list) continue
       const key = `ac:${s.problem_id}`
+      const known = byKey.get(key) ?? { key, platform: 'atcoder', title: s.problem_id, difficulty: null, rating: null, topic: null, guideNo: null }
       list.push({
-        problem: byKey.get(key) ?? {
-          key, platform: 'atcoder', title: s.problem_id, url: taskUrl(s.contest_id, s.problem_id),
-          difficulty: null, rating: null, topic: null, guideNo: null
-        },
+        problem: { ...known, url: taskUrl(s.contest_id, s.problem_id) },
         at: s.epoch_second * 1000
       })
     }
-    if (subs.length < 500) return { accepted, failed }
+    if (subs.length < 500) {
+      // AtCoder shows your verdicts per contest and Daily Training reuses old problems: link to where it was solved, else tried.
+      const urls = new Map([...failed, ...accepted].map((x) => [x.problem.key, x.problem.url]))
+      for (const x of [...accepted, ...failed]) x.problem.url = urls.get(x.problem.key)!
+      return { accepted, failed }
+    }
     from = lastSec + 1
   }
 }

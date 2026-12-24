@@ -262,12 +262,16 @@ describe('AtCoder', () => {
         : url.includes('problem-models') ? { abc1_a: { difficulty: -200 } }
         : url.includes('history') ? []
         : url.endsWith('from_second=0') ? page
-        : [{ epoch_second: 5000, problem_id: 'abc900_a', contest_id: 'abc900', result: 'AC' }]
+        : [
+          { epoch_second: 5000, problem_id: 'abc900_a', contest_id: 'abc900', result: 'AC' },
+          { epoch_second: 5001, problem_id: 'abc1_a', contest_id: 'adt_all_1', result: 'AC' },
+          { epoch_second: 5002, problem_id: 'abc1_a', contest_id: 'abc1', result: 'WA' }
+        ]
     }))
     const r = await fastForward(syncPlatform(service.syncContext, 'atcoder'))
     expect(r.added).toBe(251)
-    expect(Object.keys(service.store.cacheGet('failed:atcoder')!)).toHaveLength(250)
-    expect(service.store.getProblem('ac:abc1_a')).toMatchObject({ title: 'One', difficulty: 'Easy' })
+    expect(Object.keys(service.store.cacheGet('failed:atcoder')!)).toHaveLength(251)
+    expect(service.store.getProblem('ac:abc1_a')).toMatchObject({ title: 'One', difficulty: 'Easy', url: 'https://atcoder.jp/contests/adt_all_1/tasks/abc1_a' })
 
     // kenkoooo can publish an old submission long after newer ones.
     page[0].result = 'AC'
