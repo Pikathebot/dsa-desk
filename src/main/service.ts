@@ -657,7 +657,7 @@ export class Service {
   clearChat(key: string): void {
     this.store.setChat(key, [])
   }
-  async ask(key: string, preset: Preset | null, text: string): Promise<ChatMessage[]> {
+  async ask(key: string, preset: Preset | null, text: string, onText?: (text: string) => void): Promise<ChatMessage[]> {
     const apiKey = this.secret('gemini')
     if (!apiKey) throw new Error('Add a Gemini key in Settings first.')
     if (!preset && !text.trim()) throw new Error('Type a question first.')
@@ -668,7 +668,7 @@ export class Service {
       : all.slice(0, 30)
     const system = buildSystem({ problem, statement: problem && (await this.statement(problem)), details: this.details(key), mistakes })
     const history = this.chat(key)
-    const answer = await callGemini(apiKey, this.store.getSettings().aiModel, system, history, preset ? presetPrompt(preset, text) : text)
+    const answer = await callGemini(apiKey, this.store.getSettings().aiModel, system, history, preset ? presetPrompt(preset, text) : text, onText)
     const shown = preset ? [PRESET_LABEL[preset], text].filter(Boolean).join('\n\n') : text
     // Read again: the chat may have changed while we waited.
     const next: ChatMessage[] = [...this.chat(key), { role: 'user', text: shown }, { role: 'model', text: answer }]

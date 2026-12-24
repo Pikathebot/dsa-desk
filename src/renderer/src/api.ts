@@ -5,7 +5,7 @@ declare global {
   interface Window {
     desk: {
       call(name: string, args: unknown[]): Promise<unknown>
-      on(channel: 'data-changed' | 'navigate' | 'update', cb: (...args: any[]) => void): () => void
+      on(channel: 'data-changed' | 'navigate' | 'update' | 'ai-text', cb: (...args: any[]) => void): () => void
     }
   }
 }

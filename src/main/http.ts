@@ -24,10 +24,12 @@ export interface RequestOptions extends RequestInit {
   /** Extra attempts after a network failure, 429 or 5xx. */
   retries?: number
   retryDelayMs?: number
+  /** Gets a successful reply piece by piece as it arrives. Use with retries: 0, or pieces repeat. */
+  onData?: (text: string) => void
 }
 
 export async function request(url: string, opts: RequestOptions = {}): Promise<string> {
-  const { timeoutMs = 30_000, retries = 2, retryDelayMs = 2000, ...init } = opts
+  const { timeoutMs = 30_000, retries = 2, retryDelayMs = 2000, onData, ...init } = opts
   const host = new URL(url).host
   for (let attempt = 0; ; attempt++) {
     try {
@@ -37,7 +39,15 @@ export async function request(url: string, opts: RequestOptions = {}): Promise<s
           headers: { 'User-Agent': UA, ...(init.headers as Record<string, string>) },
           signal: AbortSignal.timeout(timeoutMs)
         })
-        const body = await res.text()
+        let body = ''
+        if (res.ok && onData) {
+          const decoder = new TextDecoder()
+          for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+            const piece = decoder.decode(chunk, { stream: true })
+            body += piece
+            onData(piece)
+          }
+        } else body = await res.text()
         if (!res.ok) throw new HttpError(`${host} responded ${res.status}`, res.status, body)
         return body
       })

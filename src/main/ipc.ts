@@ -13,7 +13,7 @@ import { installUpdate, updateStatus } from './updates'
 export const backupDir = () => join(app.getPath('userData'), 'backups')
 const legacyFile = () => join(app.getPath('appData'), 'DSA Desk', 'dsa-desk.db')
 
-export function broadcast(channel: 'data-changed' | 'navigate' | 'update', ...args: unknown[]): void {
+export function broadcast(channel: 'data-changed' | 'navigate' | 'update' | 'ai-text', ...args: unknown[]): void {
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send(channel, ...args)
 }
 const changed = () => broadcast('data-changed')
@@ -97,7 +97,7 @@ function createHandlers(service: Service, onSettings: (s: Settings) => void) {
     sync: (platform?: Platform) => syncAll(service, platform),
 
     chat: (key: string) => service.chat(key),
-    ask: (key: string, preset: Preset | null, text: string) => service.ask(key, preset, text),
+    ask: (key: string, preset: Preset | null, text: string) => service.ask(key, preset, text, (answer) => broadcast('ai-text', key, answer)),
     clearChat: (key: string) => service.clearChat(key),
 
     importOld: () => {

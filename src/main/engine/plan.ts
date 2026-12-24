@@ -136,7 +136,7 @@ export function rankRated(
   weakness: Map<string, number> = new Map()
 ): Candidate[] {
   for (const widen of [0, 150, 400, 1000, 5000]) {
-    const hits = problems.filter((p) => !exclude.has(p.key) && p.rating >= level - 100 - widen && p.rating <= level + 200 + widen)
+    const hits = problems.filter((p) => !exclude.has(p.key) && p.rating >= level - 200 - widen && p.rating <= level + 100 + widen)
     if (hits.length >= 5 || (widen === 5000 && hits.length)) {
       return hits
         .map((p) => {

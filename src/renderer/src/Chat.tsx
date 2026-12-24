@@ -1,4 +1,7 @@
+import katex from 'katex'
+import 'katex/dist/katex.min.css'
 import { useEffect, useRef, useState } from 'react'
+import { splitMath } from '../../shared/math'
 import type { ChatMessage } from '../../shared/types'
 import { api, type Result } from './api'
 import { useShell } from './ui'
@@ -11,9 +14,16 @@ const PRESETS: [Preset, string][] = [
   ['review', 'Review my code']
 ]
 
+// KaTeX escapes its input and, with trust off by default, can't produce links or load anything.
+function Maths({ text }: { text: string }) {
+  return splitMath(text).map((p, i) =>
+    p.display === undefined ? p.text : <span key={i} dangerouslySetInnerHTML={{ __html: katex.renderToString(p.text, { displayMode: p.display, throwOnError: false, strict: 'ignore' }) }} />
+  )
+}
+
 /** Plain text with code blocks set apart. */
-function Text({ text }: { text: string }) {
-  return text.split(/```\w*\n?/).map((part, i) => (i % 2 ? <pre key={i}>{part}</pre> : <span key={i}>{part}</span>))
+function Text({ text, math }: { text: string; math?: boolean }) {
+  return text.split(/```\w*\n?/).map((part, i) => (i % 2 ? <pre key={i}>{part}</pre> : <span key={i}>{math ? <Maths text={part} /> : part}</span>))
 }
 
 export function Chat({ id, code }: { id: string; code?: string }) {
@@ -21,6 +31,7 @@ export function Chat({ id, code }: { id: string; code?: string }) {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
+  const [partial, setPartial] = useState('')
   const [settings, setSettings] = useState<Result<'getSettings'> | null>(null)
   const end = useRef<HTMLDivElement>(null)
 
@@ -28,14 +39,21 @@ export function Chat({ id, code }: { id: string; code?: string }) {
     void api.chat(id).then(setMessages)
     void api.getSettings().then(setSettings)
   }, [id])
+  useEffect(() => window.desk.on('ai-text', (key: string, text: string) => key === id && setPartial(text)), [id])
   useEffect(() => {
     // Braces matter: scrollIntoView returns a promise, which React would take for a cleanup function.
     end.current?.scrollIntoView({ block: 'nearest' })
-  }, [messages, busy])
+  }, [messages, busy, partial])
 
   const ask = async (preset: Preset | null, text: string) => {
     setBusy(true)
-    const ok = await act(api.ask(id, preset, text).then(setMessages))
+    setPartial('')
+    const ok = await act(
+      api.ask(id, preset, text).then((next) => {
+        setMessages(next)
+        setPartial('')
+      })
+    )
     if (ok && !preset) setDraft('')
     setBusy(false)
   }
@@ -68,10 +86,17 @@ export function Chat({ id, code }: { id: string; code?: string }) {
       </div>
       {messages.map((m, i) => (
         <div key={i} className={`msg ${m.role}`}>
-          <Text text={m.text} />
+          <Text text={m.text} math={m.role === 'model'} />
         </div>
       ))}
-      {busy && <p className="muted">Thinking…</p>}
+      {busy &&
+        (partial ? (
+          <div className="msg model">
+            <Text text={partial} math />
+          </div>
+        ) : (
+          <p className="muted">Thinking…</p>
+        ))}
       <div ref={end} />
       <form
         onSubmit={(e) => {

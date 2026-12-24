@@ -219,8 +219,8 @@ describe('rated picks', () => {
       return newService(store).today().picks[0].problem.rating!
     }
     const expectNear = (rating: number, level: number) => {
-      expect(rating).toBeGreaterThanOrEqual(level - 100)
-      expect(rating).toBeLessThanOrEqual(level + 200)
+      expect(rating).toBeGreaterThanOrEqual(level - 200)
+      expect(rating).toBeLessThanOrEqual(level + 100)
     }
     const after = (rating: number, won: boolean, start: number) => practiceLevel(Array(40).fill({ rating, won }), start)
     expect(after(1500, true, 900)).toBeGreaterThan(1200)

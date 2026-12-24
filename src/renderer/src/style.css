@@ -213,6 +213,8 @@ dt { color: var(--muted); font-size: 12px; } dd { margin: 0; }
 .chat { display: grid; gap: 12px; }
 .chat form { display: flex; gap: 8px; align-items: end; }
 .msg { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
+.msg .katex { white-space: normal; overflow-wrap: normal; }
+.msg .katex-display { overflow-x: auto; overflow-y: hidden; }
 .msg.user { background: var(--sage-soft); border-radius: 14px; padding: 10px 14px; justify-self: end; }
 pre { background: var(--bg-deep); border-radius: 12px; padding: 12px; margin: 6px 0; overflow-x: auto; white-space: pre; }
 

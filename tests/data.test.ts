@@ -1,13 +1,14 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { describe, expect, it } from 'vitest'
-import { buildSystem, friendlyError } from '../src/main/ai'
+import { describe, expect, it, vi } from 'vitest'
+import { buildSystem, callGemini, friendlyError } from '../src/main/ai'
 import { autoBackup, exportBackup, restoreBackup } from '../src/main/backup'
 import { Store } from '../src/main/db'
 import { cardFromLadder, schedule } from '../src/main/engine/revision'
 import { HttpError } from '../src/main/http'
 import { importLegacy } from '../src/main/legacy'
+import { splitMath } from '../src/shared/math'
 import { DAY_MS, dateKey } from '../src/shared/dates'
 import { newService, newStore, problem, solve, tempDir } from './helpers'
 
@@ -201,6 +202,33 @@ describe('AI tutor', () => {
     })
     expect(text).toContain('Old one: off by one; because rushed')
     expect(text).not.toContain('x'.repeat(8001))
+  })
+  it('streams the answer, even when an event is split between pieces', async () => {
+    const event = (text: string, finishReason?: string) => `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text }] }, finishReason }] })}\r\n\r\n`
+    const reply = (body: string) => {
+      const bytes = new TextEncoder().encode(body)
+      // Seven bytes at a time also splits the multi-byte character.
+      const stream = new ReadableStream({
+        start(c) {
+          for (let i = 0; i < bytes.length; i += 7) c.enqueue(bytes.slice(i, i + 7))
+          c.close()
+        }
+      })
+      vi.stubGlobal('fetch', async () => new Response(stream))
+    }
+    const seen: string[] = []
+    reply(event('O(n) — ') + event('one pass', 'STOP'))
+    expect(await callGemini('k', 'm', 's', [], 'q', (t) => seen.push(t))).toBe('O(n) — one pass')
+    expect(seen).toEqual(['O(n) — ', 'O(n) — one pass'])
+    reply(event('half'))
+    await expect(callGemini('k', 'm', 's', [], 'q')).rejects.toThrow(/cut off/)
+    vi.unstubAllGlobals()
+  })
+  it('finds the LaTeX in an answer', () => {
+    expect(splitMath('cells $\\ge k$, so \\(a_i\\) and $$x^2$$')).toEqual([
+      { text: 'cells ' }, { text: '\\ge k', display: false }, { text: ', so ' }, { text: 'a_i', display: false }, { text: ' and ' }, { text: 'x^2', display: true }
+    ])
+    expect(splitMath('it costs $5 and $10, run `echo $A$B`')).toEqual([{ text: 'it costs $5 and $10, run `echo $A$B`' }])
   })
   it('explains errors accurately', () => {
     expect(friendlyError(new HttpError('', 400, '{"error":{"message":"API key not valid"}}'), 'm')).toMatch(/rejected the key/)
