@@ -182,6 +182,51 @@ describe('study plan', () => {
   })
 })
 
+describe('weekly plan', () => {
+  const slugs = (service: ReturnType<typeof newService>) => service.plan().weeks[0].problems.map((p) => p.slug)
+
+  it('keeps its list until Monday, then carries over what is unfinished', () => {
+    const { store, service } = setup()
+    const list = slugs(service)
+    expect(list).toHaveLength(14)
+    vi.setSystemTime(new Date(2026, 11, 23, 10))
+    solve(store, `lc:${list[0]}`)
+    expect(slugs(service)).toEqual(list.slice(1))
+    expect(service.plan().thisWeek).toEqual(list)
+    for (const s of list.slice(1, 13)) solve(store, `lc:${s}`)
+    vi.setSystemTime(new Date(2026, 11, 27, 23))
+    expect(slugs(service)).toEqual([list[13]])
+    vi.setSystemTime(new Date(2026, 11, 28, 0, 1))
+    expect(slugs(service)).toHaveLength(14)
+    expect(slugs(service)[0]).toBe(list[13])
+  })
+
+  it('stays empty once done and leaves later weeks alone', () => {
+    const { store, service } = setup()
+    const next = service.plan().weeks[1]
+    for (const s of slugs(service)) solve(store, `lc:${s}`)
+    expect(slugs(service)).toEqual([])
+    expect(service.plan().weeks[1]).toEqual(next)
+  })
+
+  it('covers only the days left when chosen midweek', () => {
+    vi.setSystemTime(new Date(2026, 11, 26, 10))
+    expect(slugs(setup().service)).toHaveLength(4)
+  })
+
+  it('is chosen again when older solves arrive or the track changes', () => {
+    const { store, service } = setup()
+    const list = slugs(service)
+    solve(store, `lc:${list[0]}`, Date.now(), false)
+    solve(store, `lc:${list[1]}`, new Date(2026, 11, 1).getTime())
+    expect(service.plan().thisWeek).toHaveLength(14)
+    expect(service.plan().thisWeek).not.toContain(list[0])
+    const before = service.plan().thisWeek
+    store.setSettings({ track: 'A' })
+    expect(service.plan().thisWeek).not.toEqual(before)
+  })
+})
+
 describe('rated picks', () => {
   it('stays near the rating, skips excluded problems and changes with the seed', () => {
     const pool = rated.map((p) => ({ key: p.key, rating: p.rating! }))

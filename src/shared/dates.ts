@@ -22,6 +22,11 @@ export function addDays(key: string, n: number): string {
   return dateKey(d)
 }
 
+/** The Monday on or before a day. */
+export function weekStart(key: string): string {
+  return addDays(key, -((parseDateKey(key).getDay() + 6) % 7))
+}
+
 export function daysBetween(a: string, b: string): number {
   return Math.round((parseDateKey(b).getTime() - parseDateKey(a).getTime()) / DAY_MS)
 }

@@ -56,6 +56,7 @@ export function Dashboard() {
   const [hello, vibe] = greeting(settings.name)
   const { plan, skillrack } = data
   const week = plan.weeks[0]
+  const topics = week && ([...new Set(week.problems.map((p) => p.topic))].join(', ') || 'Done for this week 🌿')
   const thought = info.guideTopics[Math.floor(Date.now() / DAY_MS) % info.guideTopics.length]
   // Topics already started come first; an untouched one isn't a weakness yet.
   const open = data.topics.filter((t) => t.solved < t.total)
@@ -100,8 +101,8 @@ export function Dashboard() {
           </Ring>
           <div>
             <p className="label"><CalendarDays size={14} /> {plan.daysLeft ? `${plural(plan.daysLeft, 'day')} left` : 'This week'}</p>
-            <p className="serif clamp" title={week && [...new Set(week.problems.map((p) => p.topic))].join(', ')}>{week ? [...new Set(week.problems.map((p) => p.topic))].join(', ') : 'Track complete 🎓'}</p>
-            {week && <p className="muted">{plural(week.problems.length, 'problem')} this week</p>}
+            <p className="serif clamp" title={topics}>{topics ?? 'Track complete 🎓'}</p>
+            {week && <p className="muted">{plan.thisWeek.length - week.problems.length} of {plan.thisWeek.length} done this week</p>}
           </div>
         </section>
       </div>

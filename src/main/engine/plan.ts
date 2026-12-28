@@ -1,4 +1,4 @@
-import { addDays, daysBetween } from '../../shared/dates'
+import { addDays, daysBetween, weekStart } from '../../shared/dates'
 import type { GuideProblem, Settings } from '../../shared/types'
 
 export interface Candidate {
@@ -13,25 +13,34 @@ export interface StudyPlan {
   perDay: number
   /** Expected finish at the recent pace, or null when nothing was solved lately. */
   projected: string | null
+  /** Unsolved problems per calendar week. The first entry is this week, and is empty once its list is done. */
   weeks: { start: string; problems: GuideProblem[] }[]
+  /** Slugs chosen for this week, solved or not. */
+  thisWeek: string[]
 }
 
 /**
- * Splits what is still unsolved over the days left. It is recomputed from today every time,
+ * Splits what is still unsolved over the days left. This week's list stays as saved in `thisWeek`;
+ * without one it is chosen for the days left until Sunday. Later weeks are recomputed every time,
  * so missed days spread out instead of piling up as a backlog.
  */
 export function studyPlan(
   track: GuideProblem[],
   solved: Set<string>,
-  opts: { today: string; targetDate: string | null; defaultPerDay: number; recentPerDay: number }
+  opts: { today: string; targetDate: string | null; defaultPerDay: number; recentPerDay: number; thisWeek?: string[] | null }
 ): StudyPlan {
   const open = track.filter((p) => !solved.has(`lc:${p.slug}`))
   const daysLeft = opts.targetDate ? Math.max(1, daysBetween(opts.today, opts.targetDate)) : null
   const perDay = daysLeft ? open.length / daysLeft : opts.defaultPerDay
   const perWeek = Math.max(1, Math.ceil(perDay * 7))
-  const weeks: StudyPlan['weeks'] = []
-  for (let i = 0; i < open.length; i += perWeek) {
-    weeks.push({ start: addDays(opts.today, weeks.length * 7), problems: open.slice(i, i + perWeek) })
+  const monday = weekStart(opts.today)
+  const untilMonday = daysBetween(opts.today, addDays(monday, 7))
+  const thisWeek = opts.thisWeek ?? open.slice(0, Math.ceil(perDay * untilMonday)).map((p) => p.slug)
+  const chosen = new Set(thisWeek)
+  const later = open.filter((p) => !chosen.has(p.slug))
+  const weeks: StudyPlan['weeks'] = open.length ? [{ start: monday, problems: open.filter((p) => chosen.has(p.slug)) }] : []
+  for (let i = 0; i < later.length; i += perWeek) {
+    weeks.push({ start: addDays(monday, weeks.length * 7), problems: later.slice(i, i + perWeek) })
   }
   return {
     remaining: open.length,
@@ -39,7 +48,8 @@ export function studyPlan(
     daysLeft,
     perDay: Math.round(perDay * 10) / 10,
     projected: opts.recentPerDay > 0 ? addDays(opts.today, Math.ceil(open.length / opts.recentPerDay)) : null,
-    weeks
+    weeks,
+    thisWeek
   }
 }
 

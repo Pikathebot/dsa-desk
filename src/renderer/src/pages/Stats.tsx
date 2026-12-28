@@ -63,7 +63,8 @@ export function Stats() {
             {plan.weeks.slice(0, 8).map((w, i) => (
               <details key={w.start}>
                 <summary>
-                  {i === 0 ? 'This week' : `Week of ${shortDate(w.start)}`} · {plural(w.problems.length, 'problem')} · {[...new Set(w.problems.map((p) => p.topic))].join(', ')}
+                  {i === 0 ? `This week · ${plan.thisWeek.length - w.problems.length} of ${plan.thisWeek.length} done` : `Week of ${shortDate(w.start)} · ${plural(w.problems.length, 'problem')}`}
+                  {w.problems.length > 0 && ` · ${[...new Set(w.problems.map((p) => p.topic))].join(', ')}`}
                 </summary>
                 <ul className="rows">
                   {w.problems.map((p) => (

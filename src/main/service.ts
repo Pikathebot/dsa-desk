@@ -1,4 +1,4 @@
-import { DAY_MS, addDays, dateKey, dateKeyAtOffset, parseDateKey, streaks } from '../shared/dates'
+import { DAY_MS, addDays, dateKey, dateKeyAtOffset, parseDateKey, streaks, weekStart } from '../shared/dates'
 import {
   PLATFORMS,
   PREFIX,
@@ -146,12 +146,23 @@ export class Service {
     const since = Date.now() - 14 * DAY_MS
     const recent = new Set(this.store.events().filter((e) => e.kind === 'solve' && e.dated && e.at >= since && keys.has(e.key)).map((e) => e.key))
     const slots = Array.from({ length: s.dailyGoal }, (_, i) => slotKind(s.focus, i)).filter((k) => k === 'interview').length
-    return studyPlan(track, this.store.solvedKeys(), {
+    const solved = this.store.solvedKeys()
+    const monday = weekStart(today)
+    // A new week, or a change of track or pace, gets a new list.
+    const id = [monday, s.track, s.targetDate || slots].join(' ')
+    const saved = this.store.cacheGet<{ id: string; slugs: string[] }>('week-plan')
+    // Solves from before this week that arrive later (such as a first sync) mean the list was chosen without them.
+    const active = this.store.activeKeysSince(parseDateKey(monday).getTime())
+    const stale = saved?.id !== id || saved.slugs.some((slug) => solved.has(`lc:${slug}`) && !active.has(`lc:${slug}`))
+    const plan = studyPlan(track, solved, {
       today,
       targetDate: s.targetDate && s.targetDate > today ? s.targetDate : null,
       defaultPerDay: Math.max(0.5, slots),
-      recentPerDay: recent.size / 14
+      recentPerDay: recent.size / 14,
+      thisWeek: stale ? null : saved.slugs
     })
+    if (stale && plan.thisWeek.length) this.store.cacheSet('week-plan', { id, slugs: plan.thisWeek })
+    return plan
   }
 
   // Daily picks
@@ -584,7 +595,7 @@ export class Service {
       mistakes: mistakes.length,
       repeated,
       /** What went badly comes first, then what the study plan has next. */
-      focus: weak[0] ?? repeated[0]?.name ?? this.plan().weeks[0]?.problems[0]?.topic ?? null
+      focus: weak[0] ?? repeated[0]?.name ?? this.plan().weeks.flatMap((w) => w.problems)[0]?.topic ?? null
     }
   }
   stats() {
